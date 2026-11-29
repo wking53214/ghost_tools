@@ -600,7 +600,8 @@ def _run_model_checks(args, files, findings, checks, say, reasons=None) -> None:
         # worse of the two. Before 1.8.0 both were NOT_RUN and every
         # single-repository scan grew a blind-spot streak nothing could
         # clear.
-        notice = render_single_repo_notice(args.path, files)
+        external = tuple(getattr(args, "external", None) or ())
+        notice = render_single_repo_notice(args.path, files, external)
         if notice:
             checks["boundary"] = NOT_RUN
             reasons["boundary"] = ("single-repository scan; this repository reaches across a "
@@ -608,6 +609,8 @@ def _run_model_checks(args, files, findings, checks, say, reasons=None) -> None:
             say(notice)
         else:
             checks["boundary"] = NOT_APPLICABLE
+            if external:
+                say("ghost_buster: declared third-party by --external, not joined: " + ", ".join(sorted(external)))
             say("ghost_buster: boundary scan NOT APPLICABLE (single repository; "
                 "no unprovided packages reached for, no dormant tests)")
 

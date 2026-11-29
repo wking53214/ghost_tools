@@ -6,6 +6,19 @@ accepted by the publish workflow.
 
 ## Unreleased
 
+- `--external PACKAGE` (repeatable): the caller declares a package third-party, not a repository of the system under
+  check. In a single-repository scan a guarded import of a declared package (matched by its top-level name) no longer
+  counts as an unchecked seam, so a repository whose only reaches are declared packages gets `boundary` NOT APPLICABLE
+  instead of NOT_RUN, and the receipt prints "declared third-party by --external, not joined: ...". Undeclared packages
+  and dormant tests still count. Reason: the CIRCUIT benchmark of 2026-11-29 found the boundary gap on nearly every real
+  library (optional pandas, numpy, keras imports), which held every change judged downstream. New
+  `Tests/test_external_packages.py` and `Tests/test_external_packages_mutants.py` (three mutants, all killed). One test
+  edited for this change: the mutant "a single-repo run stops saying its seams went unchecked" in
+  `Tests/test_boundary_mutants.py` names the call's new text (`..., files, external)`); its replacement is unchanged.
+  The stated counts move with the two new files (as `Tests/test_docs_claims.py` and `Tests/test_mutant_census.py`
+  require): 224 Python files (README), 49 mutant files (docs/REFERENCE.md), 662 mutants (comments in `pyproject.toml`,
+  `.github/workflows/tests.yml` and `Tests/mutant_harness.py`).
+
 - CNS pin `v4.1.0` -> `v4.2.0` (`670246fe5006ae15757f90e48350f57b53c56414`) in the `cns` extra, CI, the install hints, the docs and the tests that hold them; 4.2.0 adds only the optional `Evidence.edit_sources` field, which nothing here reads. No version change, no code change other than the install-hint text.
 
 ### Added

@@ -392,6 +392,12 @@ def _build_parser() -> "_Parser":
         help="skip the joined-repository question and scan this repository alone",
     )
     parser.add_argument(
+        "--external", action="append", default=[], metavar="PACKAGE",
+        help="a package the caller declares third-party (not a repository of the system under check), repeatable. "
+             "A guarded import of it is an optional dependency, not a seam, so a single-repository scan does not "
+             "count it as an unchecked boundary. The names are printed on the receipt. Dormant tests still count",
+    )
+    parser.add_argument(
         "--structure", action=argparse.BooleanOptionalAction, default=True,
         help="ON BY DEFAULT (--no-structure to skip). Build a structural model "
              "from evidence only: packaging boundary, importable modules, "
