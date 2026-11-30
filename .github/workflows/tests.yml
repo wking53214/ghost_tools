@@ -43,7 +43,7 @@ jobs:
           # ls-remote https://github.com/wking53214/CNS.git
           # refs/tags/vX.Y.Z (add ^{} for an annotated tag)) and change the tag here, in pyproject.toml
           # and in Tests/test_cns_independence.py together.
-          python -m pip install "cns @ git+https://github.com/wking53214/CNS.git@v4.3.0"  # v4.3.0 = 3f033c3d4dbefefdc8e1517696466de8cc7932f5
+          python -m pip install "cns @ git+https://github.com/wking53214/CNS.git@v4.4.0"  # v4.4.0 = 3c3321710eba7549bd13ee4c7e227399e4021722
       - name: Install gitleaks
         # Pinned exact version, same as ruff above. Tests/test_secrets*.py
         # skip themselves if this binary is absent; installed here so CI
