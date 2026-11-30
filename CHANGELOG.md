@@ -6,6 +6,8 @@ accepted by the publish workflow.
 
 ## Unreleased
 
+- The CNS pin (the `cns` extra) moves from `v4.3.0` to `v4.4.0` (`3c3321710eba7549bd13ee4c7e227399e4021722`, a lightweight tag), on the lines the 4.3.0 repin moved: `pyproject.toml`, `ghost_buster/cns_adapter.py`, the README, the CI workflow and the tests that state the pin. Reason: CNS 4.4.0 adds `Evidence.claim_test`, which Warden and Judge use, and every repository that pins CNS moves to it. No ghost_buster behaviour changed and no test was edited beyond the pin text.
+
 ## 1.11.0 (2026-11-30)
 
 - `--external PACKAGE` (repeatable): the caller declares a package third-party, not a repository of the system under
