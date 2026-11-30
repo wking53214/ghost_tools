@@ -451,12 +451,17 @@ def render_report(joined: JoinedModel, findings: List[Finding]) -> str:
             f"test(s), {len(joined.unresolved)} unresolved; {len(findings)} finding(s)")
 
 
-def render_single_repo_notice(root, files: List[Path]) -> Optional[str]:
+def render_single_repo_notice(root, files: List[Path], external=()) -> Optional[str]:
     """What a ONE-repo scan should say when it is looking at half a system.
 
     A repository full of guarded imports and dormant tests is not a whole
     thing, and a scan that reports it as clean is telling a half-truth. This
     is the line that names the other half.
+
+    `external` (--external, 1.11.0) names packages the caller declares to be
+    third-party: not a repository of the system under check, so a guarded
+    import of one is an optional dependency, not a seam to join. They are
+    dropped from the reach, by top-level name. Dormant tests still count.
     """
     root = Path(root).resolve()
     model = build_model(root, files)
@@ -470,6 +475,7 @@ def render_single_repo_notice(root, files: List[Path]) -> Optional[str]:
         found, _ = guarded_imports(tree, str(root), m.dotted)
         reaches.extend(f for f in found
                        if f.package not in model.packages and not _is_stdlib(f.package))
+        reaches = [f for f in reaches if f.package.split(".")[0] not in set(external)]
         dormant += len(dormant_tests(tree, str(root), m.dotted))
     packages = sorted({r.package for r in reaches})
     if not packages and not dormant:
