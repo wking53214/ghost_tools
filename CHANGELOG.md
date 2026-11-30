@@ -6,6 +6,8 @@ accepted by the publish workflow.
 
 ## Unreleased
 
+## 1.11.0 (2026-11-30)
+
 - `--external PACKAGE` (repeatable): the caller declares a package third-party, not a repository of the system under
   check. In a single-repository scan a guarded import of a declared package (matched by its top-level name) no longer
   counts as an unchecked seam, so a repository whose only reaches are declared packages gets `boundary` NOT APPLICABLE

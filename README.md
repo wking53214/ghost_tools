@@ -1,6 +1,6 @@
 # ghost_tools
 
-Version 1.10.14 (`pyproject.toml`; see CHANGELOG.md). A Python toolkit that scans a code repository for things that are present and wrong: documentation that disagrees with the code, duplicated code, tests that cannot fail, committed secrets and structural leftovers. Seat 2 of 5 in the assurance circuit (the Scanner): [`ASSAY`](https://github.com/wking53214/ASSAY) and [`SWIZZLE`](https://github.com/wking53214/SWIZZLE) grade it, [`Warden`](https://github.com/wking53214/Warden) runs it, [`Judge`](https://github.com/wking53214/Judge) reads its output. See section 7 and STACK.md.
+Version 1.11.0 (`pyproject.toml`; see CHANGELOG.md). A Python toolkit that scans a code repository for things that are present and wrong: documentation that disagrees with the code, duplicated code, tests that cannot fail, committed secrets and structural leftovers. Seat 2 of 5 in the assurance circuit (the Scanner): [`ASSAY`](https://github.com/wking53214/ASSAY) and [`SWIZZLE`](https://github.com/wking53214/SWIZZLE) grade it, [`Warden`](https://github.com/wking53214/Warden) runs it, [`Judge`](https://github.com/wking53214/Judge) reads its output. See section 7 and STACK.md.
 
 ## 1. Pipeline Position & Role
 
