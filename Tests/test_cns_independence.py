@@ -19,7 +19,7 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 CONFIG = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
 
 #: Written exactly as Warden writes its pin, so pip never sees two differing direct URLs.
-CNS_PIN = "cns @ git+https://github.com/wking53214/CNS.git@v4.3.0"  # v4.3.0 = 3f033c3d4dbefefdc8e1517696466de8cc7932f5
+CNS_PIN = "cns @ git+https://github.com/wking53214/CNS.git@v4.4.0"  # v4.4.0 = 3c3321710eba7549bd13ee4c7e227399e4021722
 
 BLOCK = ("import sys; sys.modules['cns'] = None; sys.modules['cns.gate'] = None; "
          "sys.modules['cns.finding'] = None\n")

@@ -50,7 +50,7 @@ semantic = ["anthropic"]
 # (Tests/test_workflow_pins.py holds the two together).
 dev = ["pytest>=8", "pytest-xdist>=3", "ruff==0.15.22", "mypy==2.4.0"]
 # The CNS gate and row connector in ghost_buster/cns_adapter.py. Optional; ghost_tools runs without it.
-cns = ["cns @ git+https://github.com/wking53214/CNS.git@v4.3.0"]  # v4.3.0 = 3f033c3d4dbefefdc8e1517696466de8cc7932f5
+cns = ["cns @ git+https://github.com/wking53214/CNS.git@v4.4.0"]  # v4.4.0 = 3c3321710eba7549bd13ee4c7e227399e4021722
 
 [tool.pytest.ini_options]
 testpaths = ["Tests"]
