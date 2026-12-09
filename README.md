@@ -111,7 +111,7 @@ workflow installs the same pin as the `cns` extra, so there they run.
 `Tests/test_cns_independence.py` runs with `cns` blocked and holds the package,
 the CLI and a real scan working without it.
 
-Current pin: the tag `v4.4.0` of CNS (a lightweight tag that points at the commit `3c3321710eba7549bd13ee4c7e227399e4021722`). The same text is in the `cns` extra of `pyproject.toml`, in `.github/workflows/tests.yml` and as `CNS_PIN` in `Tests/test_cns_independence.py`; `Tests/test_workflow_pins.py` and that file hold them together. Earlier pins (v1.9.0, v2.0.0, v2.1.0, v2.2.0, v2.3.0) and the reasons for each move are in CHANGELOG.md, releases 1.10.8 to 1.10.12.
+Current pin: the tag `v4.4.0` of CNS (a lightweight tag that points at the commit `3c3321710eba7549bd13ee4c7e227399e4021722`). The same text is in the `cns` extra of `pyproject.toml`, in `.github/workflows/tests.yml` and as `CNS_PIN` in `Tests/test_cns_independence.py`; `Tests/test_workflow_pins.py` and that file hold them together. Earlier pins (v1.9.0, v2.0.0, v2.1.0, v2.2.0, v2.3.0, v3.0.0, v4.0.0, v4.1.0, v4.2.0, v4.3.0) are in the git history of `pyproject.toml`. CHANGELOG.md gives the reasons for the moves to v2.0.0, v2.1.0 and v2.2.0 (releases 1.10.8 to 1.10.12), for v4.1.0 to v4.2.0 (release 1.11.0) and for v4.3.0 to v4.4.0 (Unreleased); it does not give the reasons for the others.
 
 ## 3. What It Does NOT Do / Non-Goals
 
