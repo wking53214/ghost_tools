@@ -2,6 +2,8 @@
 
 Version 1.11.0 (`pyproject.toml`; see CHANGELOG.md). A Python toolkit that scans a code repository for things that are present and wrong: documentation that disagrees with the code, duplicated code, tests that cannot fail, committed secrets and structural leftovers. Seat 2 of 5 in the assurance circuit (the Scanner): [`ASSAY`](https://github.com/wking53214/ASSAY) and [`SWIZZLE`](https://github.com/wking53214/SWIZZLE) grade it, [`Warden`](https://github.com/wking53214/Warden) runs it, [`Judge`](https://github.com/wking53214/Judge) reads its output. See section 7 and STACK.md.
 
+Contents: [1 Role](#1-pipeline-position--role), [1b Install and run](#1b-how-to-install-and-run), [2 Scope](#2-full-system-scope--architectural-depth), [2b CNS connection](#2b-optional-cns-connection), [3 Non-goals](#3-what-it-does-not-do--non-goals), [3b Authority](#3b-role-in-the-authority-matrix-and-failure-behavior), [4 Status and gaps](#4-brutally-honest-current-status--gaps), [5 Invariants](#5-core-invariants--guarantees), [6 Inputs, outputs, exit codes](#6-inputs-outputs--type-contracts), [7 Circuit](#7-circuit-and-cns-connection).
+
 ## 1. Pipeline Position & Role
 
 **What this is.** Six command line tools that read a repository and report what they find. `ghost-buster` is the scanner; the other five work from its findings or from the same repositories (the list is in section 2). They report; they do not change the code they read. They sit beside the orchestrator path of the wider library, not on it: in the circuit (section 7) the Warden is the only part allowed to write, and ghost_tools is the part that observes before and after.
@@ -48,6 +50,23 @@ python -m mypy
 ```
 
 Do not install the bare name `ghost-tools` from PyPI. The only release of that name there is 1.6.0 (checked 2026-10-22), an old upload of this project, not this code, and it has no `cns` extra. Do not install the bare name `cns` either: on PyPI that name is a different project. `Tests/test_install_hints.py` fails if a file a user reads tells them to `pip install` a bare name from this library.
+
+### The six commands, and a quick check
+
+Each takes the arguments shown (from `--help`, checked 2026-12-09 on 1.11.0). Section 6 has the exit codes and the `--json` contract; those apply to all six.
+
+| Command | Takes | Gives | Writes |
+|---|---|---|---|
+| `ghost-buster PATH` | a directory | findings (report, or `--json`) | nothing with `--no-tests`; the ledger only with `--ledger` or `--ledger-path`; `--structure-out` and `--accept` write the files you name or the baseline |
+| `ghost-writer FINDINGS` | a findings JSON file from `ghost-buster --json` | documentation text for the findings a person marked `document`, or all of them in its triage mode | a file only if you name one with its output option |
+| `ghost-triage FINDINGS` | the same file | a list of undecided findings, or records a decision (`fix`, `suppress` or `document`, by finding id) | the findings file in place, or a file you name; the case file if you pass one |
+| `blackhole-extrapolator PATH` | a directory | the shape of code that is missing but referred to | proposals or recovered files only into the directory given to `--reconstruct-into` or `--recover-into`, never the scanned tree |
+| `stack-census PARENT` | a folder of clones | a table of what each repository promises and what pins it | prints only (it can print a draft entry instead of the table) |
+| `ghost-rank REPO=REPORT.json ...` | one `ghost-buster --json` report per repository, and the folder of repositories | findings ranked by severity and by who depends on the code | prints only |
+
+Security in one paragraph: a scan with `--no-tests` runs none of the target's code and writes nothing into it. Without `--no-tests` it runs the target's test suite, and only after consent (`--trust`) recorded against the target's `origin` URL, which the target's own `.git/config` controls; scan folders you did not make with `--no-tests`. The secrets check needs `gitleaks` 8 on `PATH`, or the report says it could not run. The full text is in "What a scan reads, runs and writes" in section 6.
+
+A quick check without the full suite (a few seconds, checked 2026-12-09 on 1.11.0): `python -m pytest -q Tests/test_docs_claims.py Tests/test_readme_inventory.py Tests/test_packaging.py`.
 
 ## 2. Full System Scope & Architectural Depth
 
