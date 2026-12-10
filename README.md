@@ -14,7 +14,7 @@ Read sections 4 to 4e before relying on it. They say what is proven, what is not
 
 ## 1b. How to install and run
 
-Python 3.11, 3.12 or 3.13. There are no runtime dependencies. Dated record: on 2026-10-22 (ghost_tools 1.10.8) the commands below were run as written in a fresh virtual environment on Python 3.12, and `pip check` reported no broken requirements. That says nothing about later versions; the `tests` workflow runs the suite from source on every push and does not install or build the package (`publish.yml` builds it only on a version tag).
+Python 3.11, 3.12 or 3.13. There are no runtime dependencies. Dated record: on 2026-10-22 (ghost_tools 1.10.8) the commands below were run as written in a fresh virtual environment on Python 3.12, and `pip check` reported no broken requirements. That says nothing about later versions; the `tests` workflow runs the suite from source on pushes to `main` and `claude/**` branches and on pull requests, and does not install or build the package (`publish.yml` builds it only on a version tag).
 
 From a checkout (the way to get this version):
 
