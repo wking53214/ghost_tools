@@ -2,7 +2,7 @@
 
 Version 1.11.0 (`pyproject.toml`; see CHANGELOG.md). A Python toolkit that scans a code repository for things that are present and wrong: documentation that disagrees with the code, duplicated code, tests that cannot fail, committed secrets and structural leftovers. Seat 2 of 5 in the assurance circuit (the Scanner): [`ASSAY`](https://github.com/wking53214/ASSAY) and [`SWIZZLE`](https://github.com/wking53214/SWIZZLE) grade it, [`Warden`](https://github.com/wking53214/Warden) runs it, [`Judge`](https://github.com/wking53214/Judge) reads its output. See section 7 and STACK.md.
 
-Contents: [1 Role](#1-pipeline-position--role), [1b Install and run](#1b-how-to-install-and-run), [2 Scope](#2-full-system-scope--architectural-depth), [2b CNS connection](#2b-optional-cns-connection), [3 Non-goals](#3-what-it-does-not-do--non-goals), [3b Authority](#3b-role-in-the-authority-matrix-and-failure-behavior), [4 Status and gaps](#4-brutally-honest-current-status--gaps), [5 Invariants](#5-core-invariants--guarantees), [6 Inputs, outputs, exit codes](#6-inputs-outputs--type-contracts), [7 Circuit](#7-circuit-and-cns-connection).
+Contents: [1 Role](#1-pipeline-position--role), [1b Install and run](#1b-how-to-install-and-run), [2 Scope](#2-full-system-scope--architectural-depth), [2b CNS connection](#2b-optional-cns-connection), [3 Non-goals](#3-what-it-does-not-do--non-goals), [3b Authority](#3b-role-in-the-authority-matrix-and-failure-behavior), [4 Status and gaps](#4-brutally-honest-current-status--gaps), [4b Known defects](#4b-known-defects-open), [4c What broke](#4c-what-broke-and-how-it-was-fixed), [4d Self-hosting](#4d-self-hosting), [4e Ceilings](#4e-ceilings-code-cannot-fix), [5 Invariants](#5-core-invariants--guarantees), [6 Inputs, outputs, exit codes](#6-inputs-outputs--type-contracts), [7 Circuit](#7-circuit-and-cns-connection).
 
 ## 1. Pipeline Position & Role
 
@@ -14,7 +14,7 @@ Read sections 4 to 4e before relying on it. They say what is proven, what is not
 
 ## 1b. How to install and run
 
-Python 3.11, 3.12 or 3.13. There are no runtime dependencies. Dated record: on 2026-10-22 (ghost_tools 1.10.8) the commands below were run as written in a fresh virtual environment on Python 3.12, and `pip check` reported no broken requirements. That says nothing about later versions; the `tests` workflow installs the package on every push.
+Python 3.11, 3.12 or 3.13. There are no runtime dependencies. Dated record: on 2026-10-22 (ghost_tools 1.10.8) the commands below were run as written in a fresh virtual environment on Python 3.12, and `pip check` reported no broken requirements. That says nothing about later versions; the `tests` workflow runs the suite from source on pushes to `main` and `claude/**` branches and on pull requests, and does not install or build the package (`publish.yml` builds it only on a version tag).
 
 From a checkout (the way to get this version):
 
@@ -62,7 +62,7 @@ Each takes the arguments shown (from `--help`, checked 2026-12-09 on 1.11.0). Se
 | `ghost-triage FINDINGS` | the same file | a list of undecided findings, or records a decision (`fix`, `suppress` or `document`, by finding id) | the findings file in place, or a file you name; the case file if you pass one |
 | `blackhole-extrapolator PATH` | a directory | the shape of code that is missing but referred to | proposals or recovered files only into the directory given to `--reconstruct-into` or `--recover-into`, never the scanned tree |
 | `stack-census PARENT` | a folder of clones | a table of what each repository promises and what pins it | prints only (it can print a draft entry instead of the table) |
-| `ghost-rank REPO=REPORT.json ...` | one `ghost-buster --json` report per repository, and the folder of repositories | findings ranked by severity and by who depends on the code | prints only |
+| `ghost-rank REPO=REPORT.json ...` | one `ghost-buster --json` report per repository, and the folder of repositories (given with ghost-rank's required --stack option) | findings ranked by severity and by who depends on the code | prints only |
 
 Security in one paragraph: a scan with `--no-tests` runs none of the target's code and writes nothing into it. Without `--no-tests` it runs the target's test suite, and only after consent (`--trust`) recorded against the target's `origin` URL, which the target's own `.git/config` controls; scan folders you did not make with `--no-tests`. The secrets check needs `gitleaks` 8 on `PATH`, or the report says it could not run. The full text is in "What a scan reads, runs and writes" in section 6.
 
@@ -89,7 +89,8 @@ Defaults, all 27 detectors and the mutant census: [docs/REFERENCE.md](docs/REFER
 
 ## 2b. Optional CNS connection
 
-`ghost_buster.cns_adapter` connects ghost_tools to CNS in both directions. It is
+`ghost_buster.cns_adapter` connects ghost_tools to CNS from this side only: it calls `cns`, and
+nothing in CNS calls it (CNS's side is a pin, section 7). It is
 **optional**: ghost_tools imports and runs without CNS, and nothing loads `cns`
 until a CNS-backed function is called. Install the pinned package from a checkout
 of this repository with `pip install -e '.[cns]'`, or install just CNS with
@@ -130,7 +131,7 @@ workflow installs the same pin as the `cns` extra, so there they run.
 `Tests/test_cns_independence.py` runs with `cns` blocked and holds the package,
 the CLI and a real scan working without it.
 
-Current pin: the tag `v4.4.0` of CNS (a lightweight tag that points at the commit `3c3321710eba7549bd13ee4c7e227399e4021722`). The same text is in the `cns` extra of `pyproject.toml`, in `.github/workflows/tests.yml` and as `CNS_PIN` in `Tests/test_cns_independence.py`; `Tests/test_workflow_pins.py` and that file hold them together. Earlier pins (v1.9.0, v2.0.0, v2.1.0, v2.2.0, v2.3.0, v3.0.0, v4.0.0, v4.1.0, v4.2.0, v4.3.0) are in the git history of `pyproject.toml`. CHANGELOG.md gives the reasons for the moves to v2.0.0, v2.1.0 and v2.2.0 (releases 1.10.8 to 1.10.12), for v4.1.0 to v4.2.0 (release 1.11.0) and for v4.3.0 to v4.4.0 (Unreleased); it does not give the reasons for the others.
+Current pin: the tag `v4.4.0` of CNS (a lightweight tag that points at the commit `3c3321710eba7549bd13ee4c7e227399e4021722`). The same text is in the `cns` extra of `pyproject.toml`, in `.github/workflows/tests.yml` and as `CNS_PIN` in `Tests/test_cns_independence.py`; `Tests/test_workflow_pins.py` and that file hold them together. Earlier pins (v1.8.0, v1.9.0, v2.0.0, v2.1.0, v2.2.0, v2.3.0, v3.0.0, v4.0.0, v4.1.0, v4.2.0, v4.3.0) are in the git history of `pyproject.toml`. CHANGELOG.md gives the reasons for the moves to v2.0.0, v2.1.0 and v2.2.0 (releases 1.10.8 to 1.10.12), for v4.1.0 to v4.2.0 (release 1.11.0) and for v4.3.0 to v4.4.0 (Unreleased); it does not give the reasons for the others.
 
 ## 3. What It Does NOT Do / Non-Goals
 
@@ -194,7 +195,7 @@ Each line names the test, the CI job or the command that shows it. A test file n
 6. **The self-scan baseline hides one MAJOR finding**: `long_function` on `_build_parser` in `ghost_buster/cli.py`. The reason is in `.ghost_casefile.json`, and `Tests/test_self_scan.py` requires every baselined finding to have one. It is hidden, not fixed, and it has a consequence: in the self-hosting run (section 4d) Warden counted the hidden finding as a gap, the Judge answered INSUFFICIENT, and the run ended ACCEPT_UNVERIFIED instead of ACCEPT. Splitting `_build_parser` is the way out and has not been done.
 7. **The full test suite is slow.** Most of it is the mutant suites, each running a test file in a fresh interpreter. The time is in section 6, "Test suite". On a heavily loaded machine a mutant can time out; `GHOST_MUTANT_TIMEOUT` and the load scaling (1.10.3) make that rarer, and `Tests/test_mutant_harness_timeout.py` tests the scaling, not the absence of timeouts.
 8. **A local run without `gitleaks` or `cns` skips tests instead of failing.** The secrets tests skip when `gitleaks` is not on `PATH` and the CNS adapter tests skip when `cns` cannot be imported, with a printed reason. CI installs both, so there they run, but a developer's local run without them is greener than CI. No test fails a run for having skipped.
-9. **`docs/REFERENCE.md` still describes readiness as gating "the surgeon's serum".** The surgeon (the old repair mode) was removed in 1.10.0, and the words "surgeon" and "serum" remain in code and docs as a metaphor for the readiness report. Not fixed in this change.
+9. **`docs/REFERENCE.md` still describes readiness as gating "the surgeon's serum".** The surgeon (the old repair mode) was removed in 1.10.0, and the words "surgeon" and "serum" remain in code and docs as a metaphor for the readiness report. Comments in `.github/workflows/tests.yml` (the `swizzle-gate` job) still mention the removed operate flag and `operate.py`, which went with it. Not fixed in this change.
 
 ## 4c. What broke and how it was fixed
 
@@ -377,6 +378,17 @@ The assurance circuit is five repositories, one loop (full description and loop 
 What it receives: a checkout of the repository to scan, handed over by Warden (and, in CI, by the `swizzle-gate` job). What it hands on: findings with stable ids and the list of checks it did not run.
 
 Drafter, Burnish and WATCHER_MCU are released from the circuit. CNS holds the shared contracts and is not a seat.
+
+Who runs ghost_tools, at which commit (read from each repository's `main` on 2026-12-10):
+
+| Consumer | Where | Pin | Version |
+|---|---|---|---|
+| Warden | `.github/workflows/tests.yml`, `circuit` job | `09612f9` | 1.11.0 |
+| CNS | `contracts/warden-stack.json` | `09612f9` | 1.11.0 |
+| SWIZZLE | `.github/workflows/tests.yml`, `tests` job; its `siblings-latest` job (non-blocking) takes the default branch | `09612f9` | 1.11.0 |
+| ASSAY | `.github/workflows/tests.yml`, `baseline` job | `99f0e3c` | 1.10.14 |
+| Drafter | `.github/workflows/tests.yml`, `integration` job | `5a9154d` | 1.10.8 |
+| URE | `.github/workflows/ci.yml`, `integrity` job | tag `V1.9.1` | 1.9.1, before the 1.10.0 change to the `--json` shape and exit codes (section 4c) |
 
 **CNS connection.** CNS is the shared contract layer the circuit's repositories use to exchange rows in one agreed shape.
 - This repository's side: `ghost_buster/cns_adapter.py`. It is optional (section 2b).
