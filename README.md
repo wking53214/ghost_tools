@@ -94,7 +94,7 @@ nothing in CNS calls it (CNS's side is a pin, section 7). It is
 **optional**: ghost_tools imports and runs without CNS, and nothing loads `cns`
 until a CNS-backed function is called. Install the pinned package from a checkout
 of this repository with `pip install -e '.[cns]'`, or install just CNS with
-`pip install "cns @ git+https://github.com/wking53214/CNS.git@v4.4.0"`. Do not ask PyPI
+`pip install "cns @ git+https://github.com/wking53214/CNS.git@v4.5.1"`. Do not ask PyPI
 for a `cns` extra of `ghost-tools`: the project of that name there is an older release
 (1.6.0) that has none, and it installs the wrong thing. Without CNS, `FindingGate`, `cns_chain` and
 `check_report` raise `CnsNotInstalled` (an `ImportError` naming that command),
@@ -131,7 +131,7 @@ workflow installs the same pin as the `cns` extra, so there they run.
 `Tests/test_cns_independence.py` runs with `cns` blocked and holds the package,
 the CLI and a real scan working without it.
 
-Current pin: the tag `v4.4.0` of CNS (a lightweight tag that points at the commit `3c3321710eba7549bd13ee4c7e227399e4021722`). The same text is in the `cns` extra of `pyproject.toml`, in `.github/workflows/tests.yml` and as `CNS_PIN` in `Tests/test_cns_independence.py`; `Tests/test_workflow_pins.py` and that file hold them together. Earlier pins (v1.8.0, v1.9.0, v2.0.0, v2.1.0, v2.2.0, v2.3.0, v3.0.0, v4.0.0, v4.1.0, v4.2.0, v4.3.0) are in the git history of `pyproject.toml`. CHANGELOG.md gives the reasons for the moves to v2.0.0, v2.1.0 and v2.2.0 (releases 1.10.8 to 1.10.12), for v4.1.0 to v4.2.0 (release 1.11.0) and for v4.3.0 to v4.4.0 (Unreleased); it does not give the reasons for the others.
+Current pin: the tag `v4.5.1` of CNS (a lightweight tag that points at the commit `37e336a9ce82f34c26e4e4d7d9ae9666596b5604`). The same text is in the `cns` extra of `pyproject.toml`, in `.github/workflows/tests.yml` and as `CNS_PIN` in `Tests/test_cns_independence.py`; `Tests/test_workflow_pins.py` and that file hold them together. Earlier pins (v1.8.0, v1.9.0, v2.0.0, v2.1.0, v2.2.0, v2.3.0, v3.0.0, v4.0.0, v4.1.0, v4.2.0, v4.3.0) are in the git history of `pyproject.toml`. CHANGELOG.md gives the reasons for the moves to v2.0.0, v2.1.0 and v2.2.0 (releases 1.10.8 to 1.10.12), for v4.1.0 to v4.2.0 (release 1.11.0) and for v4.3.0 to v4.5.1 (Unreleased); it does not give the reasons for the others.
 
 ## 3. What It Does NOT Do / Non-Goals
 
