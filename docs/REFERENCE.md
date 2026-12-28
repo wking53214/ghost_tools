@@ -81,21 +81,21 @@ history (`git show 93143f5^:README.md`).
 | `unassessable_file` | a file the corpus could not read or parse, so every detector below skipped it | MAJOR |
 | `merge_conflict_marker` | an unresolved `<<<<<<<` / `=======` / `>>>>>>>` triplet | CRITICAL |
 | `dead_code` | a definition nothing in the scan references | MINOR |
-| `dead_end_call` | a definition live code calls whose body does nothing, with no seam declared | MAJOR |
+| `dead_end_call` | a definition live code calls whose body does nothing, with no seam declared (an `ABC` with nothing abstract about it declares none) | MAJOR |
 | `long_function` | a function past the length threshold | MAJOR |
 | `duplicate_file` | a byte-identical file group, reported once | MAJOR |
 | `drifted_copy` | the same file in several places, no longer agreeing | MAJOR |
 | `near_duplicate_function` | two functions with the same structural fingerprint | MAJOR |
 | `intra_function_duplicate_block` | repeated branch bodies inside one function | MAJOR |
-| `swallowed_exception` | a handler that catches something and does nothing | MAJOR |
+| `swallowed_exception` | a handler that catches something and does nothing, or a function that only logs it at debug level (or suppresses it) and then returns success | MAJOR |
 | `unreachable_declared_state` | an enum member no code produces, in an enum whose others it does | MINOR&nbsp;/&nbsp;MAJOR&nbsp;/&nbsp;CRITICAL |
 | `doc_test_count_drift` | a test count in a markdown file the real suite has grown well past | MINOR |
 | `name_disagreement` | one value passed under two names, only where it is a bijection | MINOR |
 | `vestigial_domain_name` | an identifier carrying a domain this repository no longer has | MINOR |
 | `placeholder_name` | `foo`, `tmp`, `data2`: a name that says nothing, where that is decidable | MINOR |
-| `sql_injection` | SQL built by interpolation and then executed | CRITICAL |
+| `sql_injection` | SQL built by interpolation and then executed, directly, through a local name, or through a wrapper defined in the scanned set | CRITICAL |
 | `destructive_sql` | `DELETE` or `UPDATE` with no `WHERE`, or `TRUNCATE`, executed | MAJOR |
-| `insecure_default` | `DEBUG = True`, wide-open CORS with credentials, `verify=False` | CRITICAL |
+| `insecure_default` | `DEBUG = True` (assigned or put into a config), wide-open CORS with credentials, `verify=False` (at a call or as a default passed on) | CRITICAL |
 | `unauthenticated_route` | a route with no auth while most of its siblings have it | MAJOR |
 | `loop_invariant_call` | a call inside a loop whose arguments the loop cannot change (a serum pitstop) | MINOR |
 | `list_membership_in_loop` | membership tests against a list literal inside a loop (a serum pitstop) | MINOR |
@@ -142,6 +142,6 @@ flapping and persistent findings, blind spots, and trajectory. See
 
 ## Tests
 
-`test_mutation.py` and the 49 `Tests/*_mutants.py` files run pytest in
+`test_mutation.py` and the 50 `Tests/*_mutants.py` files run pytest in
 scratch copies with one piece of the code broken at a time, and fail if the
 suite still passes: each test file is held to catching the defect it names.

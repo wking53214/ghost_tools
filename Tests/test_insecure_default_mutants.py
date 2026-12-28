@@ -48,10 +48,10 @@ MUTANTS = [
      "    if origins is not None and _is_star_list(origins) and _is_true(creds):\n",
      "    if origins is not None and _is_star_list(origins):\n"),
     ('test files are scanned, so every permissive fixture is a CRITICAL', _M,
-     '        if _looks_like_a_test(path):\n            continue\n        tree = _parse(path)\n        if tree is None:\n            continue   # unassessable_file says so; see that detector\n',
-     '        tree = _parse(path)\n        if tree is None:\n            continue   # unassessable_file says so; see that detector\n'),
+     "                  and (f in live or not _looks_like_a_test(f)))\n",
+     "                  )\n"),
     ("a tests/ directory no longer exempts its contents", _M,
-     '        or bool(parts & {"tests", "test", "testing", "fixtures"})\n', ""),
+     '    return _names_itself_a_test(path) or bool(parts & TEST_DIRS)\n', '    return _names_itself_a_test(path)\n'),
     ("DEBUG read from the environment is reported as enabled", _M,
      "def _is_true(node) -> bool:\n"
      "    return isinstance(node, ast.Constant) and node.value is True\n",
@@ -60,8 +60,8 @@ MUTANTS = [
      "    if isinstance(verify, ast.Constant) and verify.value is False:\n",
      "    if isinstance(verify, ast.Constant):\n"),
     ('non-python files are scanned, so prose about DEBUG is a CRITICAL', _M,
-     '    for path in sorted(f for f in files if f.suffix == ".py"):\n        if _looks_like_a_test(path):\n            continue\n        tree = _parse(path)\n        if tree is None:\n            continue   # unassessable_file says so; see that detector\n',
-     '    for path in sorted(files):\n        if _looks_like_a_test(path):\n            continue\n        tree = _parse(path)\n        if tree is None:\n            continue   # unassessable_file says so; see that detector\n'),
+     '    return sorted(f for f in files if f.suffix == ".py"\n                  and (',
+     '    return sorted(f for f in files if True\n                  and ('),
 
     # --- it says the wrong thing ---
     ("a public debug console is downgraded to a nit", _M,
@@ -74,6 +74,26 @@ MUTANTS = [
      "                    evidence=Evidence(\n"
      "                        file=str(path),\n"
      "                        line_start=None,\n"),
+
+    # --- the two shapes SWIZZLE escaped by ---
+    ("DEBUG through the configuration is not looked for", _M,
+     "    if _switches_debug_on(node):\n", "    if False:\n"),
+    ("DEBUG = False through the configuration is reported", _M,
+     '    if _is_true(_kwarg(node, "DEBUG")):\n', '    if _kwarg(node, "DEBUG"):\n'),
+    ("any call that takes DEBUG=True is configuration", _M,
+     '            and node.func.attr in ("update", "from_mapping")):\n', "            ):\n"),
+    ("any key stored as True is DEBUG", _M,
+     '            and t.slice.value == "DEBUG" for t in node.targets)\n', "            for t in node.targets)\n"),
+    ("a dict handed to update is not read", _M,
+     "               for arg in node.args if isinstance(arg, ast.Dict)\n", "               for arg in () if isinstance(arg, ast.Dict)\n"),
+    ("verify=False in a signature is not looked for", _M,
+     "        for parameter in _unverified_by_default(node):\n", "        for parameter in ():\n"),
+    ("a flag that never reaches a verify= is reported", _M,
+     "    return [name for name in off if name in passed]\n", "    return off\n"),
+    ("a default that is on is reported", _M,
+     " if isinstance(d, ast.Constant) and d.value is False]\n", " if isinstance(d, ast.Constant)]\n"),
+    ("keyword-only parameters are missed", _M,
+     "             *zip(args.kwonlyargs, args.kw_defaults, strict=True)]\n", "             ]\n"),
 ]
 
 

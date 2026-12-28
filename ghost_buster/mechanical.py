@@ -29,12 +29,15 @@ from __future__ import annotations
 import ast
 import hashlib
 import re
+from collections import Counter
 from pathlib import Path
 from typing import Callable, Dict, Iterable, Iterator, List, Optional, Set, Tuple, Union
 
 from . import corpus, forensics
+from .liveness import TEST_DIRS, live_under_a_test_name
 from .references import ReferenceIndex
 from .schema import Category, Evidence, Finding, Layer, Severity, Status, _portable_path
+from .sqlflow import Bindings, find_wrappers, statement_arguments
 
 DetectorFn = Callable[[List[Path]], List[Finding]]
 
@@ -295,19 +298,27 @@ def _looks_like_a_test(path: Path) -> bool:
     Matched on the path, not the content, so a fixture string mentioning
     DEBUG does not exempt a real settings module."""
     parts = {p.lower() for p in path.parts}
-    return (
-        path.name.startswith("test_") or path.name.endswith("_test.py")
-        or path.name == "conftest.py"
-        or bool(parts & {"tests", "test", "testing", "fixtures"})
-    )
+    return _names_itself_a_test(path) or bool(parts & TEST_DIRS)
+
+
+def _names_itself_a_test(path: Path) -> bool:
+    return (path.name.startswith("test_") or path.name.endswith("_test.py")
+            or path.name == "conftest.py")
+
+
+def _outside_tests(files: List[Path]) -> List[Path]:
+    """The Python files a security detector reads: everything that is not a
+    test, plus whatever sits in a test-named folder and is imported by code
+    that is not one (liveness.py)."""
+    live = live_under_a_test_name(files, _looks_like_a_test, _names_itself_a_test)
+    return sorted(f for f in files if f.suffix == ".py"
+                  and (f in live or not _looks_like_a_test(f)))
 
 
 @register("insecure_default")
 def detect_insecure_default(files: List[Path]) -> List[Finding]:
     out = []
-    for path in sorted(f for f in files if f.suffix == ".py"):
-        if _looks_like_a_test(path):
-            continue
+    for path in _outside_tests(files):
         tree = _parse(path)
         if tree is None:
             continue   # unassessable_file says so; see that detector
@@ -337,6 +348,42 @@ def detect_insecure_default(files: List[Path]) -> List[Finding]:
     return out
 
 
+def _switches_debug_on(node) -> bool:
+    """`config["DEBUG"] = True`, `config.update(DEBUG=True)` and the dict and
+    `from_mapping` spellings of the same thing. The upper-case key is the
+    configuration one; `debug=True` in an ordinary call says nothing."""
+    if isinstance(node, ast.Assign):
+        return _is_true(node.value) and any(
+            isinstance(t, ast.Subscript) and isinstance(t.slice, ast.Constant)
+            and t.slice.value == "DEBUG" for t in node.targets)
+    if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+            and node.func.attr in ("update", "from_mapping")):
+        return False
+    if _is_true(_kwarg(node, "DEBUG")):
+        return True
+    return any(isinstance(k, ast.Constant) and k.value == "DEBUG" and _is_true(v)
+               for arg in node.args if isinstance(arg, ast.Dict)
+               for k, v in zip(arg.keys, arg.values, strict=True))
+
+
+def _unverified_by_default(func) -> List[str]:
+    """Parameters that default to False and are passed on as `verify=`.
+
+    The pass-through is the evidence. `verify=False` in a signature alone may
+    be about a checksum or a signature; handed to a call's `verify=`, it is the
+    same construct the call-site rule reports, one hop earlier."""
+    args = func.args
+    positional = [*args.posonlyargs, *args.args]
+    pairs = [*zip(positional[len(positional) - len(args.defaults):], args.defaults, strict=True),
+             *zip(args.kwonlyargs, args.kw_defaults, strict=True)]
+    off = [a.arg for a, d in pairs if isinstance(d, ast.Constant) and d.value is False]
+    if not off:
+        return []
+    passed = {v.id for n in ast.walk(func) if isinstance(n, ast.Call)
+              if isinstance(v := _kwarg(n, "verify"), ast.Name)}
+    return [name for name in off if name in passed]
+
+
 def _insecure_nodes(node):
     """Yields (kind, severity, summary, detail) for one AST node."""
     # DEBUG = True / ALLOWED_HOSTS = ["*"], at any level: a settings module
@@ -350,6 +397,22 @@ def _insecure_nodes(node):
                 yield "debug enabled", severity, summary, detail
             elif target.id == "ALLOWED_HOSTS" and _is_star_list(node.value):
                 yield "host check disabled", severity, summary, detail
+
+    if _switches_debug_on(node):
+        yield ("debug enabled", Severity.CRITICAL,
+               "DEBUG is switched on in the application's configuration",
+               _INSECURE_ASSIGNMENTS["DEBUG"][2])
+
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+        for parameter in _unverified_by_default(node):
+            yield ("tls verification disabled", Severity.MAJOR,
+                   f"`{node.name}` leaves TLS certificate verification off "
+                   f"unless the caller asks for it ({parameter}=False)",
+                   "The default is passed on as `verify=`, so every caller that "
+                   "does not mention it connects without checking the "
+                   "certificate, and no call site says so. Default it to True "
+                   "and let the one caller that needs a private CA name its "
+                   "bundle.")
 
     if not isinstance(node, ast.Call):
         return
@@ -422,17 +485,28 @@ _SQL_EXECUTORS = frozenset({
     "exec_driver_sql",
 })
 
+#: What may stand before the statement: whitespace and SQL comments. The driver
+#: skips both, so a tagged query (`-- audit: lookup`) is still a query. A block
+#: comment is spelled so that it can end in only one place: `/\*[\s\S]*?\*/`
+#: inside a repeat takes exponential time on a run of comments.
+_SQL_LEAD = r"^(?:\s|--[^\n]*(?:\n|\Z)|/\*(?:[^*]|\*(?!/))*\*/)*"
+
 #: A string is treated as SQL only if it opens with a statement keyword.
 #: Matching "select" anywhere would flag every sentence containing the word.
 _SQL_START = re.compile(
-    r"^\s*(?:SELECT|INSERT|UPDATE|DELETE|CREATE|DROP|ALTER|TRUNCATE|MERGE|WITH)\b",
+    _SQL_LEAD + r"(?:SELECT|INSERT|UPDATE|DELETE|CREATE|DROP|ALTER|TRUNCATE|MERGE|WITH)\b",
     re.IGNORECASE)
 
 _DELETE_NO_WHERE = re.compile(
-    r"^\s*DELETE\s+FROM\s+[\w.\"`\[\]]+\s*(?:;|\Z)", re.IGNORECASE)
+    _SQL_LEAD + r"DELETE\s+FROM\s+[\w.\"`\[\]]+\s*(?:;|\Z)", re.IGNORECASE)
 _UPDATE_NO_WHERE = re.compile(
-    r"^\s*UPDATE\s+[\w.\"`\[\]]+\s+SET\b(?![\s\S]*\bWHERE\b)", re.IGNORECASE)
-_TRUNCATE = re.compile(r"^\s*TRUNCATE\s+(?:TABLE\s+)?[\w.\"`\[\]]+", re.IGNORECASE)
+    _SQL_LEAD + r"UPDATE\s+[\w.\"`\[\]]+\s+SET\b(?![\s\S]*\bWHERE\b)", re.IGNORECASE)
+_TRUNCATE = re.compile(_SQL_LEAD + r"TRUNCATE\s+(?:TABLE\s+)?[\w.\"`\[\]]+", re.IGNORECASE)
+
+
+def _statement(text: str) -> str:
+    """The SQL as a reader should see it: without what stands before it."""
+    return re.sub(_SQL_LEAD, "", text).strip()
 
 
 def _static_sql(node) -> Optional[str]:
@@ -493,20 +567,27 @@ def detect_sql_injection(files: List[Path]) -> List[Finding]:
     (it may be parameterised by the caller), and a parameterised call,
     however ugly the surrounding code. The finding is interpolation INTO
     a statement THAT IS EXECUTED.
+
+    One step back is followed, by evidence (sqlflow.py): a local name
+    assigned such a statement, and a function in the scanned set that
+    executes its own parameter.
     """
     out = []
-    for path in sorted(f for f in files if f.suffix == ".py"):
-        if _looks_like_a_test(path):
-            continue
+    wrappers = find_wrappers(
+        [t for t in (_parse(p) for p in _outside_tests(files)) if t is not None], _SQL_EXECUTORS)
+    for path in _outside_tests(files):
         tree = _parse(path)
         if tree is None:
             continue
         shown = _portable_path(path)   # once per file, not once per finding
+        bindings = Bindings(tree)
         for node in ast.walk(tree):
             if not isinstance(node, ast.Call):
                 continue
-            for arg in _sql_call_arguments(node):
+            for arg in (*_sql_call_arguments(node), *statement_arguments(node, wrappers)):
                 built = _interpolated_sql_parts(arg)
+                if built is None and isinstance(arg, ast.Name):
+                    built = bindings.reaching(arg, node, _interpolated_sql_parts)
                 if built is None:
                     continue
                 how, text = built
@@ -515,7 +596,7 @@ def detect_sql_injection(files: List[Path]) -> List[Finding]:
                     layer=Layer.MECHANICAL, severity=Severity.CRITICAL,
                     status=Status.CONFIRMED,
                     summary=(f"{shown}: SQL built by {how} and then "
-                             f"executed ({text.strip()[:60]!r})"),
+                             f"executed ({_statement(text)[:60]!r})"),
                     evidence=Evidence(file=str(path),
                                       line_start=getattr(node, "lineno", None),
                                       line_end=getattr(node, "end_lineno", None)),
@@ -533,7 +614,7 @@ def detect_sql_injection(files: List[Path]) -> List[Finding]:
                         "upstream validation is one refactor away from being gone, "
                         "and the binding is not."
                     ),
-                    attributes={"built_by": how, "statement": text.strip()[:120]},
+                    attributes={"built_by": how, "statement": _statement(text)[:120]},
                 ))
     return out
 
@@ -543,9 +624,7 @@ def detect_destructive_sql(files: List[Path]) -> List[Finding]:
     """DELETE or UPDATE with no WHERE clause, or TRUNCATE, in an executed
     statement. Every row, every time."""
     out = []
-    for path in sorted(f for f in files if f.suffix == ".py"):
-        if _looks_like_a_test(path):
-            continue
+    for path in _outside_tests(files):
         tree = _parse(path)
         if tree is None:
             continue
@@ -569,7 +648,7 @@ def detect_destructive_sql(files: List[Path]) -> List[Finding]:
                         layer=Layer.MECHANICAL, severity=Severity.MAJOR,
                         status=Status.CONFIRMED,
                         summary=(f"{shown}: {what} is executed here "
-                                 f"({text.strip()[:60]!r})"),
+                                 f"({_statement(text)[:60]!r})"),
                         evidence=Evidence(file=str(path),
                                           line_start=getattr(node, "lineno", None),
                                           line_end=getattr(node, "end_lineno", None)),
@@ -588,7 +667,7 @@ def detect_destructive_sql(files: List[Path]) -> List[Finding]:
                             "cannot see, and sql_injection has more urgent things "
                             "to say about it anyway."
                         ),
-                        attributes={"kind": kind, "statement": text.strip()[:120]},
+                        attributes={"kind": kind, "statement": _statement(text)[:120]},
                     ))
                     break
     return out
@@ -1372,6 +1451,7 @@ def _uses_beyond_identifiers(tree, stars: Set[str]) -> Set[str]:
         `cast("Foo", v)`, `TypeVar("T", bound="Foo")`).
     """
     out: Set[str] = set()
+    prose = _prose_tables(tree)
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
             for alias in node.names:
@@ -1386,7 +1466,7 @@ def _uses_beyond_identifiers(tree, stars: Set[str]) -> Set[str]:
             out |= _strings_in(node.returns)
         elif isinstance(node, ast.AnnAssign):
             out |= _strings_in(node.annotation)
-        elif isinstance(node, ast.Subscript):
+        elif isinstance(node, ast.Subscript) and not _reads_prose(node, prose):
             out |= _strings_in(node.slice)
         elif isinstance(node, ast.Call):
             fn = node.func
@@ -1461,6 +1541,8 @@ def detect_dead_code(files: List[Path]) -> List[Finding]:
       that one case to anything keying a lookup by a name-shaped string
       literal, which covers considerably more real dynamic-dispatch code
       than special-casing exec() alone would.
+      Except where the lookup visibly returns a sentence: a help text keyed
+      by command name documents a command, it does not call one.
     - A name is "referenced" if it appears as an ast.Name/ast.Attribute,
       OR as a string-constant ast.Subscript key, ANYWHERE else in the
       corpus, including in the same file (covers self-reference,
@@ -1545,11 +1627,47 @@ def _dead_code_candidates(parsed, star_modules: Set[str]):
     return definitions, nodes, star_used
 
 
+def _prose_tables(tree: ast.Module) -> Dict[str, Set[str]]:
+    """{table: keys} for module-level dict literals, listing the keys whose
+    value is a sentence.
+
+    `registry["x"]` counts as a use because what comes back may be the
+    function. `HELP["x"]` hands back a help text, so it holds nothing up.
+    Said only when it can be seen: the table is bound once in the file and
+    never handed to anything that could change it, and the value contains a
+    space, because `{"x": "pkg.mod:x"}` is dispatch spelled as a string.
+    """
+    tables: Dict[str, Set[str]] = {}
+    for node in tree.body:
+        if isinstance(node, ast.Assign) and len(node.targets) == 1 \
+                and isinstance(node.targets[0], ast.Name) and isinstance(node.value, ast.Dict):
+            tables[node.targets[0].id] = {
+                k.value for k, v in zip(node.value.keys, node.value.values, strict=True)
+                if isinstance(k, ast.Constant) and isinstance(k.value, str)
+                and isinstance(v, ast.Constant) and isinstance(v.value, str)
+                and " " in v.value.strip()}
+    if not any(tables.values()):
+        return {}
+    uses: Counter = Counter(n.id for n in ast.walk(tree) if isinstance(n, ast.Name))
+    # A use that only READS by key. Any other (an argument, `.update`, an
+    # alias, a store) leaves one over, and the table is not trusted.
+    reads: Counter = Counter(
+        n.value.id for n in ast.walk(tree)
+        if isinstance(n, ast.Subscript) and isinstance(n.ctx, ast.Load) and isinstance(n.value, ast.Name))
+    return {name: keys for name, keys in tables.items() if uses[name] == reads[name] + 1}
+
+
+def _reads_prose(node: ast.Subscript, prose: Dict[str, Set[str]]) -> bool:
+    return (isinstance(node.value, ast.Name) and isinstance(node.slice, ast.Constant)
+            and node.slice.value in prose.get(node.value.id, ()))
+
+
 def _identifier_references(parsed) -> Set[str]:
     """Every name the scanned trees use as an identifier, a string subscript
     key, or a decorated definition."""
     referenced_names: Set[str] = set()
     for tree in parsed.values():
+        prose = _prose_tables(tree)
         for node in ast.walk(tree):
             if isinstance(node, ast.Name):
                 referenced_names.add(node.id)
@@ -1557,7 +1675,8 @@ def _identifier_references(parsed) -> Set[str]:
                 referenced_names.add(node.attr)
             elif isinstance(node, ast.Subscript):
                 key = node.slice
-                if isinstance(key, ast.Constant) and isinstance(key.value, str):
+                if isinstance(key, ast.Constant) and isinstance(key.value, str) \
+                        and not _reads_prose(node, prose):
                     referenced_names.add(key.value)
             # A DECORATOR IS A REFERENCE (v1.7.5).
             #

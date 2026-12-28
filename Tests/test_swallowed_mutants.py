@@ -49,6 +49,28 @@ MUTANTS = [
     ("teardown cleanup in tests is reported", _S,
      "        if is_test_path(path):\n            continue",
      "        if False:\n            continue"),
+
+    # Success reported over a lost failure.
+    ("the success-return shape is not looked for", _S,
+     "        out.extend(Swallowed(path, *found) for found in _reports_success_anyway(tree))\n", ""),
+    ("any return counts as claiming success", _S,
+     "            and node.value.value is not None and node.value.value is not False)\n", "            )\n"),
+    ("work done above the block is ignored", _S,
+     "                isinstance(n, (ast.Call, ast.Return)) for s in before for n in ast.walk(s)):\n",
+     "                False for s in before for n in ast.walk(s)):\n"),
+    ("a block that returns by itself is reported", _S,
+     "                isinstance(n, ast.Return) for n in ast.walk(guarded)):\n",
+     "                False for n in ast.walk(guarded)):\n"),
+    ("any log level counts as nothing kept", _S,
+     ' and s.value.func.attr == "debug"\n', "\n"),
+    ("a narrow handler counts as catching everything", _S,
+     "                if caught.catches_everything and _only_debug_logging(handler):\n",
+     "                if _only_debug_logging(handler):\n"),
+    ("a narrow suppress counts as suppressing everything", _S,
+     "                if isinstance(arg, ast.Name) and arg.id in _CATCHES_EVERYTHING:\n", "                if isinstance(arg, ast.Name):\n"),
+    ("any context manager counts as suppress", _S,
+     '        if isinstance(call, ast.Call) and "suppress" in (\n                getattr(call.func, "id", ""), getattr(call.func, "attr", "")):\n',
+     "        if isinstance(call, ast.Call):\n"),
 ]
 
 

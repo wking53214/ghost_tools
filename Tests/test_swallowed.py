@@ -10,6 +10,8 @@ from __future__ import annotations
 import textwrap
 from pathlib import Path
 
+import pytest
+
 from ghost_buster.schema import Category, Layer, Severity, Status
 from ghost_buster.swallowed import (
     BARE,
@@ -211,3 +213,62 @@ def test_every_handler_in_a_file_is_reported(tmp_path):
 
 def test_a_file_that_does_not_parse_is_skipped(tmp_path):
     assert _one(tmp_path, "def broken(:\n") == []
+
+
+# ----------------------------------------- lost without a pass, reported as success
+
+LOGGED = "    try:\n        send(event)\n    except Exception:\n        logger.debug('failed')\n"
+SUPPRESSED = "    with suppress(Exception):\n        send(event)\n        record(event)\n"
+
+
+def _claims(tmp_path, body, header="def publish(event):\n    'Publish it.'\n"):
+    path = tmp_path / "outbox.py"
+    path.write_text(header + body)
+    return detect_swallowed_exceptions([path])
+
+
+@pytest.mark.parametrize("body,how", [
+    (LOGGED + "    return True\n", "logged at debug level"),
+    (LOGGED.replace(" Exception", "") + "    return True\n", "logged at debug level"),
+    (LOGGED + "    return 'sent'\n", "logged at debug level"),
+    ("    name = event\n" + LOGGED + "    return True\n", "logged at debug level"),
+    (SUPPRESSED + "    return True\n", "suppressed"),
+    (SUPPRESSED.replace("suppress(", "contextlib.suppress(") + "    return True\n", "suppressed"),
+    (SUPPRESSED.replace("Exception", "KeyError, BaseException") + "    return True\n", "suppressed"),
+])
+def test_success_reported_over_a_lost_failure_is_major(tmp_path, body, how):
+    found = _claims(tmp_path, body)
+    assert [(f.severity, f.attributes["how"]) for f in found] == [(Severity.MAJOR, how)]
+
+
+@pytest.mark.parametrize("body", [
+    LOGGED,
+    LOGGED + "    return None\n",
+    LOGGED + "    return False\n",
+    LOGGED + "    return event\n",
+    LOGGED.replace("debug", "warning") + "    return True\n",
+    LOGGED.replace("logger.debug('failed')", "logger.debug('failed')\n        retry(event)") + "    return True\n",
+    LOGGED.replace("Exception", "KeyError") + "    return True\n",
+    LOGGED.replace("send(event)", "return ping(event)") + "    return True\n",
+    "    send(event)\n" + LOGGED + "    return True\n",
+    SUPPRESSED,
+    SUPPRESSED + "    return False\n",
+    SUPPRESSED.replace("Exception", "FileNotFoundError") + "    return True\n",
+    "    save(event)\n" + SUPPRESSED + "    return True\n",
+    "    with lock(Exception):\n        send(event)\n    return True\n",
+], ids=["no return", "None", "False", "a value", "warning", "retries", "narrow", "paths differ",
+        "work done above", "suppress alone", "suppress False", "suppress narrow", "cleanup", "not suppress"])
+def test_a_handler_outside_that_shape_is_not_reported(tmp_path, body):
+    assert _claims(tmp_path, body) == []
+
+
+def test_a_pass_under_a_success_return_is_reported_once(tmp_path):
+    found = _claims(tmp_path, LOGGED.replace("logger.debug('failed')", "pass") + "    return True\n")
+    assert len(found) == 1
+
+
+def test_the_identity_does_not_move_with_the_line(tmp_path):
+    first = _claims(tmp_path, LOGGED + "    return True\n")[0]
+    moved = _claims(tmp_path, LOGGED + "    return True\n", "import x\n\n\ndef publish(event):\n")[0]
+    assert first.summary != moved.summary
+    assert first.identity_key == moved.identity_key
