@@ -6,6 +6,15 @@ accepted by the publish workflow.
 
 ## Unreleased
 
+## 1.12.0 (2026-12-28)
+
+- **Releases can reach PyPI again.** Three tags (v0.10.0, v1.10.14, v1.11.0) built and were refused with "400 Can't have
+  direct dependency", because the optional `cns` extra names a git URL. PyPI still served 1.6.0. The extra stays in the
+  repository, where installs from a checkout or the git URL use it; `.github/scripts/drop-direct-references.sh` removes
+  it from the copy the publish workflow uploads, and stops the publish if any direct reference is left. From PyPI, CNS is
+  a separate install (README 2b). New `Tests/test_publishable.py`. `Tests/test_install_hints.py` now accepts one form
+  of the PyPI name, `ghost-tools>=1.12.0` or a later floor, which cannot resolve to 1.6.0; every other bare name still
+  fails.
 - **The ten defects SWIZZLE planted and ghost_buster missed are now reported (0 of 10 before, 10 of 10 now).** SWIZZLE
   0.8.13 plants each one in a small repository and proves it by running it. Each fix reads evidence instead of
   lengthening a list of names:
