@@ -41,6 +41,7 @@ accepted by the publish workflow.
 - New `Tests/test_dead_code_uses_mutants.py`; new cases and mutants in the existing files for the four other detectors.
   Mutants edited because the line they break was rewritten: six in `test_sql_mutants.py`, three in
   `test_insecure_default_mutants.py`, one in `test_deadend_mutants.py`. No existing test was changed.
+- Fixed (#127): `assert f(x) == f(x)` was discounted as a tautology and the test reported as `assertless_test`. A comparison with a call, `await`, `yield` or `:=` in it is now an assertion, because each side is evaluated on its own (determinism and caching tests). A test whose only asserts cannot fail now says so instead of saying it has no assert. Finding identities are unchanged.
 - The CNS pin (the `cns` extra) moves from `v4.4.0` to `v4.5.1` (`37e336a9ce82f34c26e4e4d7d9ae9666596b5604`, a lightweight tag), on the same lines as the move below. The `cns` package is the same in both but for its version string.
 - The CNS pin (the `cns` extra) moves from `v4.3.0` to `v4.4.0` (`3c3321710eba7549bd13ee4c7e227399e4021722`, a lightweight tag), on the lines the 4.3.0 repin moved: `pyproject.toml`, `ghost_buster/cns_adapter.py`, the README, the CI workflow and the tests that state the pin. Reason: CNS 4.4.0 adds `Evidence.claim_test`, which Warden and Judge use, and every repository that pins CNS moves to it. No ghost_buster behaviour changed and no test was edited beyond the pin text.
 
