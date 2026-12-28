@@ -39,7 +39,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Set, Tuple
 
-from . import corpus
+from . import corpus, manifests
 from .schema import Category, Evidence, Finding, Layer, Severity, Status
 
 DETECTOR = "structure"
@@ -231,7 +231,7 @@ def _read_pyproject(root: Path) -> PyprojectFacts:
     import tomllib
     p = root / "pyproject.toml"
     if not p.is_file():
-        return PyprojectFacts()
+        return PyprojectFacts(build_requires=["setuptools"])
     try:
         with p.open("rb") as fh:
             data = tomllib.load(fh)
@@ -247,6 +247,7 @@ def _read_pyproject(root: Path) -> PyprojectFacts:
         deps.extend(str(d) for d in extra)
     for group in (data.get("dependency-groups") or {}).values():
         deps.extend(str(d) for d in group if isinstance(d, str))
+    deps.extend(manifests.poetry_dependencies(data))
     scripts = {str(k): str(v) for k, v in (project.get("scripts") or {}).items()}
     notes = []
     if project.get("dynamic"):
@@ -256,7 +257,9 @@ def _read_pyproject(root: Path) -> PyprojectFacts:
             f"resolved by the build backend and are not visible to this scan"
         )
     build = data.get("build-system") or {}
-    build_requires = [str(r) for r in (build.get("requires") or [])]
+    # With no list of its own a build gets setuptools: that is the default a
+    # PEP 517 frontend installs before it runs setup.py.
+    build_requires = [str(r) for r in (build.get("requires") or ["setuptools"])]
     declarations = {
         key: _normalise_declaration(key, project[key])
         for key in _PACKAGING_FIELDS if key in project
@@ -320,10 +323,6 @@ def _setup_py_unreadable(root: Path) -> Optional[str]:
     return None
 
 
-def _requirements_files(root: Path) -> List[Path]:
-    return sorted(p for p in root.glob("requirements*.txt") if p.is_file())
-
-
 def _read_requirements(paths: List[Path]) -> List[str]:
     out = []
     for p in paths:
@@ -379,7 +378,7 @@ def commented_out_dependencies(root: Path) -> Dict[str, str]:
     compared whole.
     """
     out: Dict[str, str] = {}
-    for path in _requirements_files(root) + [root / "pyproject.toml"]:
+    for path in manifests.requirements_files(root) + [root / "pyproject.toml"]:
         if not path.is_file():
             continue
         try:
@@ -707,11 +706,26 @@ def build_model(root, files) -> StructuralModel:
             model.unresolved.append(unreadable)
     if deps:
         model.dependency_sources.append("pyproject.toml:project.dependencies")
-    req_files = _requirements_files(root)
+    setup_deps, setup_notes = manifests.setup_py_dependencies(root)
+    model.unresolved.extend(setup_notes)
+    cfg_deps = manifests.setup_cfg_dependencies(root)
+    model.dependency_sources.extend(
+        source for source, found in (("setup.py", setup_deps), ("setup.cfg", cfg_deps)) if found)
+    req_files = manifests.requirements_files(root)
     req_deps = _read_requirements(req_files)
     if req_deps:
         model.dependency_sources.extend(str(p.relative_to(root)) for p in req_files)
-    model.declared_dependencies = sorted({requirement_name(d) for d in deps + req_deps} - {""})
+    nested_deps = []
+    for directory in manifests.nested_package_directories(root, files):
+        found = (_read_pyproject(directory).dependencies
+                 + manifests.setup_py_dependencies(directory)[0]
+                 + manifests.setup_cfg_dependencies(directory)
+                 + _read_requirements(manifests.requirements_files(directory)))
+        if found:
+            model.dependency_sources.append(f"{directory.relative_to(root).as_posix()}/")
+            nested_deps.extend(found)
+    model.declared_dependencies = sorted(
+        {requirement_name(d) for d in deps + setup_deps + cfg_deps + req_deps + nested_deps} - {""})
     model.commented_out = commented_out_dependencies(root)
 
     roots = _package_roots(root)
@@ -783,6 +797,7 @@ def _external_imports(model: StructuralModel, stdlib: Set[str]) -> Dict[str, Lis
     nobody declared is still reported.
     """
     imported: Dict[str, List[str]] = {}
+    dotted_names = {facts.dotted for facts in model.modules}
     build_declared = set(model.declared_dependencies) | set(model.build_requires)
     for facts in model.modules:
         if facts.dotted in model.test_modules:
@@ -791,6 +806,12 @@ def _external_imports(model: StructuralModel, stdlib: Set[str]) -> Dict[str, Lis
         for module in facts.imports_external:
             top = module.split(".", 1)[0]
             if top in stdlib or top.startswith("_"):
+                continue
+            # Running `benchmarks/simple.py` puts `benchmarks/` on the path, so
+            # `import funcs` there is `benchmarks/funcs.py`. Not so inside a
+            # package, where `redis.py` importing redis means the real one.
+            folder = facts.dotted.rpartition(".")[0]
+            if folder and f"{folder}.{top}" in dotted_names and f"{folder}.__init__" not in dotted_names:
                 continue
             package = top.lower().replace("_", "-")
             if at_build_time and package in build_declared:
@@ -898,6 +919,10 @@ def derive_findings(model: StructuralModel) -> List[Finding]:
 
     mapping = _import_to_distribution()
 
+    # A package declared under its install name is declared.
+    imported = {package: users for package, users in imported.items()
+                if manifests.declared_alias(package, declared) is None}
+
     out.extend(_unresolvable_findings(model, imported, declared, mapping))
     out.extend(_undeclared_findings(model, imported, declared, mapping))
     return out
@@ -906,6 +931,12 @@ def derive_findings(model: StructuralModel) -> List[Finding]:
 def _entry_point_findings(model: StructuralModel) -> List[Finding]:
     out: List[Finding] = []
     by_dotted = {m.dotted: m for m in model.modules}
+    # `src/tool/cli.py` is installed, and named by a console script, as
+    # `tool.cli`. Setdefault, so a module really called that keeps the name.
+    for m in model.modules:
+        parent, _, installed_as = m.dotted.partition(".")
+        if parent in _PACKAGE_PARENTS and installed_as and parent + ".__init__" not in by_dotted:
+            by_dotted.setdefault(installed_as, m)
 
     # 1. A console script whose target does not exist.
     for script, target in sorted(model.console_scripts.items()):
@@ -913,7 +944,10 @@ def _entry_point_findings(model: StructuralModel) -> List[Finding]:
         facts = by_dotted.get(module) or by_dotted.get(module + ".__init__")
         if facts is None:
             reason = f"module '{module}' was not found in the scanned set"
-        elif symbol and symbol not in facts.exported and symbol not in facts.internal:
+        elif facts.star_imports:
+            continue        # what `import *` brings in is not known here
+        elif symbol and symbol.split(".", 1)[0] not in (
+                *facts.exported, *facts.internal, *facts.bindings, *facts.reexports):
             reason = f"module '{module}' defines no top-level '{symbol}'"
         else:
             continue

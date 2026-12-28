@@ -36,6 +36,23 @@ accepted by the publish workflow.
   sqlite-utils, luigi, SQLAlchemy, pandas, pony, peewee). Five repositories of this library: no change. A project that
   builds SQL in a variable may see new CRITICAL findings; an `IN (?, ?, ?)` list built from question marks is safe and is
   still reported. Packages: aiohttp 3.14.5, alembic 1.20.1, ansible_core 2.21.7, apache_superset 6.1.0, boto3 1.45.8, buildbot 4.3.0, celery 5.7.0, dataset 2.0.0, datasette 0.65.7, dbt_core 1.12.8, django 6.1.4, docker 7.2.0, fabric 3.2.3, flask 3.1.3, frappe_bench 5.32.0, homeassistant 2025.1.4, httpx 0.29.0, jinja2 3.1.6, jupyter_server 2.21.3, luigi 3.8.1, mlflow 3.19.0, odoo_client_lib 2.0.1, pandas 3.1.2, paramiko 5.1.0, peewee 4.5.5, pip 26.3.1, pony 0.7.20, pymysql 1.2.4, records 0.6.0, requests 2.34.2, scrapy 2.20.0, sentry_sdk 3.1.0, setuptools 84.2.1, sqlalchemy 2.1.10, sqlite_utils 4.4, streamlit 1.69.0, tornado 6.6.2, werkzeug 3.1.9, yt_dlp 2026.12.12.
+- **The structure scan stops reporting packages that are declared and programs that exist.** Scanned the way a stranger
+  would, the ten published projects below drew 50 findings from it; 24 remain and 26 false ones are gone. No other
+  detector changed.
+  - `entry point target missing` finds a target under `src/`, `lib/` or `python/`, and accepts one that is re-exported,
+    assigned, a method, or in a module with a star import. A target that is not there is still reported.
+  - `unresolvable dependency` and `undeclared dependency` also read setup.py, setup.cfg, Poetry's tables, a
+    `requirements/` directory, and the manifests of other packages in the same repository, but not those in test or
+    fixture trees (`ghost_buster/manifests.py`). setup.py is parsed, never run; a list it computes is recorded under
+    UNRESOLVED and the finding stays.
+  - A package declared under its install name counts as declared: `bs4` for `beautifulsoup4`, `dotenv` for
+    `python-dotenv`, and the rest of one fixed table. A name that only resembles a declared one is still reported.
+  - A script may import the file beside it, and setup.py may import setuptools with no `[build-system]` list.
+  - Of the 24 that remain, 23 name a package that appears in no manifest as a requirement (several are used only by
+    examples or benchmarks). One, saq's `funcs`, is a benchmark importing its neighbour in a folder that has an
+    `__init__.py`, and is wrong. Projects, default branch on 2026-12-28: saq, posting, sqladmin, litecli, pgcli, taskiq,
+    fasthtml, harlequin, piccolo, markitdown.
+  - One existing mutant edited because its line was rewritten. No existing test was changed.
 - SWIZZLE's own summary still says one clean fixture is disturbed. `dispatch_by_decorator` contains a `run` that nothing
   calls, which `dead_code` reports correctly; the fixture needs the fix, in SWIZZLE.
 - New `Tests/test_dead_code_uses_mutants.py`; new cases and mutants in the existing files for the four other detectors.

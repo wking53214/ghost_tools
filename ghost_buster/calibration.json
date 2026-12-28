@@ -137,6 +137,8 @@
       ],
       "disclosed": [
         "never infers an architectural boundary from a directory name",
+        "ten published projects scanned from their default branch on 2026-12-28 (saq, posting, sqladmin, litecli, pgcli, taskiq, fasthtml, harlequin, piccolo, markitdown): 50 findings before 1.12.0, 24 after, one of the 24 known wrong",
+        "an import name is matched to an install name through a fixed table (manifests.IMPORT_ALIASES) or the scanning environment; a declared alias outside both is still reported",
         "an unresolvable import whose name appears as the first token of a comment in a dependency file cites that location (1.8.0). It does not clear the finding and does not change its severity: nothing installs a comment. Measured on ATS 2026-09-17, 3 of 3 such names"
       ],
       "source": "README, the structural model; CHANGELOG 0.15.0",

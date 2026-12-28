@@ -19,6 +19,7 @@ from mutant_harness import assert_killed, run_tests_with_mutation
 STRUCTURE_TESTS = "Tests/test_structure.py"
 _S = "ghost_buster/structure.py"
 _C = "ghost_buster/cli.py"
+_D = "ghost_buster/manifests.py"
 # The gathering half of the CLI moved to pipeline.py in 1.6.0. The
 # mutants below that point at it were re-aimed, not removed: the code
 # they mutate is the same code, in its new module.
@@ -36,7 +37,8 @@ MUTANTS = [
      '    "filesystem": ("shutil", "tempfile", "glob", "fileinput"),\n',
      '    "filesystem": ("shutil", "tempfile", "glob", "fileinput", "pathlib"),\n'),
     ("a valid console script is reported as missing", _S,
-     "        elif symbol and symbol not in facts.exported and symbol not in facts.internal:\n",
+     '        elif symbol and symbol.split(".", 1)[0] not in (\n'
+     "                *facts.exported, *facts.internal, *facts.bindings, *facts.reexports):\n",
      "        elif symbol:\n"),
     ("a repo with no declaration mechanism is nagged anyway", _S,
      "    if model.dependency_sources:\n", "    if True:\n"),
@@ -44,6 +46,61 @@ MUTANTS = [
      "    return isinstance(node, (ast.List, ast.Dict, ast.Set, ast.ListComp,\n"
      "                             ast.DictComp, ast.SetComp))\n",
      "    return True\n"),
+
+    # --- a warning an outsider can believe (2026-12-28) ---
+    ("a console script target under src/ is reported as missing", _S,
+     "            by_dotted.setdefault(installed_as, m)\n", "            pass\n"),
+    ("a src that is itself a package lends out its modules", _S,
+     ' and installed_as and parent + ".__init__" not in by_dotted:\n', " and installed_as:\n"),
+    ("a star import is reported as a missing symbol", _S,
+     "        elif facts.star_imports:\n", "        elif False:\n"),
+    ("a re-exported target is reported as missing", _S,
+     "*facts.bindings, *facts.reexports):\n", "*facts.bindings):\n"),
+    ("an assigned target is reported as missing", _S,
+     "*facts.bindings, *facts.reexports):\n", "*facts.reexports):\n"),
+    ("a method target is looked up by its whole path", _S,
+     'symbol.split(".", 1)[0] not in (\n', "symbol not in (\n"),
+    ("setup.py's requirements are not read", _S,
+     "for d in deps + setup_deps + cfg_deps", "for d in deps + cfg_deps"),
+    ("setup.cfg's requirements are not read", _S,
+     "for d in deps + setup_deps + cfg_deps", "for d in deps + setup_deps"),
+    ("a second package in the repository declares nothing", _S,
+     "+ req_deps + nested_deps}", "+ req_deps}"),
+    ("a computed requirement list goes unmentioned", _S,
+     "    model.unresolved.extend(setup_notes)\n", ""),
+    ("poetry's tables are not read", _S,
+     "    deps.extend(manifests.poetry_dependencies(data))\n", ""),
+    ("the install name does not answer for the import name", _S,
+     "                if manifests.declared_alias(package, declared) is None}\n",
+     "                if True}\n"),
+    ("setuptools is undeclared when no build list is given", _S,
+     '(build.get("requires") or ["setuptools"])', '(build.get("requires") or [])'),
+    ("setuptools is undeclared when there is no pyproject.toml", _S,
+     '        return PyprojectFacts(build_requires=["setuptools"])\n',
+     "        return PyprojectFacts()\n"),
+    ("a script's helper beside it is reported as a package", _S,
+     '            if folder and f"{folder}.{top}" in dotted_names',
+     '            if False and f"{folder}.{top}" in dotted_names'),
+    ("a package module hides the library it is named after", _S,
+     ' and f"{folder}.__init__" not in dotted_names:\n', ":\n"),
+    ("an alias nobody declared clears an import", _D,
+     "if d in declared), None)\n", "), None)\n"),
+    ("a requirements directory is not read", _D,
+     '("requirements*.txt", "requirements/**/*.txt")', '("requirements*.txt",)'),
+    ("a manifest in a test tree counts as a declaration", _D,
+     '("test", "tests", "testing", "fixtures")', "()"),
+    ("poetry's groups are not read", _D,
+     "    if isinstance(groups, dict):\n", "    if False:\n"),
+    ("setup.cfg's extras are not read", _D,
+     '    if parser.has_section("options.extras_require"):\n', "    if False:\n"),
+    ("extras in setup.py are not read", _D,
+     '("install_requires", "extras_require")', '("install_requires",)'),
+    ("a requirement list bound to a name is not followed", _D,
+     "            if isinstance(value, ast.Name) and len(", "            if False and len("),
+    ("a name bound twice is followed to whichever came first", _D,
+     "len(bound.get(value.id, ())) == 1:", "len(bound.get(value.id, ())) >= 1:"),
+    ("a broken setup.cfg stops the scan", _D,
+     "    except (OSError, configparser.Error):\n", "    except OSError:\n"),
 
     # --- it stops observing ---
     ("optional dependencies stop counting as declarations", _S,

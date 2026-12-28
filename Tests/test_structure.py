@@ -681,3 +681,151 @@ def test_a_declared_dependency_is_not_reported_at_all(tmp_path):
     root = _repo_with_parked_dependency(tmp_path, "numpy\n")
     (root / "requirements-optional.txt").write_text("voyageai   # the backend\n")
     assert "voyageai" not in _unresolvable(root)
+
+
+# --- a warning an outsider can believe (2026-12-28) -------------------------
+#
+# Scanned as a stranger would scan them, ten published projects drew 50
+# findings from this module and 26 were wrong: the package was declared in a
+# file this scan did not read or under its install name, or the console
+# script's target sat under `src/`. Each shape below is one of those, and
+# each has a control showing the real finding still fires.
+
+BARE = '[project]\nname = "demo"\nversion = "0.1.0"\n'
+
+
+def _missing(tmp_path, files, *, pyproject=BARE):
+    """Package names reported as unresolvable or undeclared."""
+    root = _repo(tmp_path, pyproject=pyproject, files=files)
+    return {f.attributes["package"] for f in derive_findings(_model(root))
+            if "package" in f.attributes}
+
+
+def _entry_findings(root):
+    return [f.summary for f in derive_findings(_model(root))
+            if f.attributes["kind"] == "entry point target missing"]
+
+
+def _src_repo(tmp_path, cli, target="tool.cli:main", files=None):
+    root = tmp_path / "repo"
+    (root / "src" / "tool").mkdir(parents=True)
+    (root / "src" / "tool" / "__init__.py").write_text("")
+    (root / "src" / "tool" / "cli.py").write_text(cli)
+    (root / "pyproject.toml").write_text(
+        f'[project]\nname = "tool"\nversion = "1"\n[project.scripts]\ntool = "{target}"\n')
+    for name, text in (files or {}).items():
+        (root / name).write_text(text)
+    return root
+
+
+def test_a_console_script_target_under_src_is_found(tmp_path):
+    assert _entry_findings(_src_repo(tmp_path, "def main():\n    return 0\n")) == []
+
+
+def test_a_console_script_missing_under_src_is_still_reported(tmp_path):
+    root = _src_repo(tmp_path, "def main():\n    return 0\n", target="tool.gone:main")
+    assert len(_entry_findings(root)) == 1
+
+
+def test_a_symbol_missing_under_src_is_still_reported(tmp_path):
+    root = _src_repo(tmp_path, "def other():\n    return 0\n")
+    assert "defines no top-level 'main'" in _entry_findings(root)[0]
+
+
+def test_src_that_is_itself_a_package_does_not_lend_its_modules(tmp_path):
+    """`src/__init__.py` makes the installed name `src.tool.cli`."""
+    root = _src_repo(tmp_path, "def main():\n    return 0\n", files={"src/__init__.py": ""})
+    assert len(_entry_findings(root)) == 1
+
+
+@pytest.mark.parametrize("cli", [
+    "from tool.other import main\n",
+    "main = object()\n",
+    "from tool.other import *\n",
+], ids=["re-exported", "assigned", "star import"])
+def test_a_target_bound_without_a_def_is_not_missing(tmp_path, cli):
+    assert _entry_findings(_src_repo(tmp_path, cli)) == []
+
+
+def test_a_method_target_is_looked_up_by_its_first_name(tmp_path):
+    cli = "class App:\n    def run(self):\n        return 0\n"
+    assert _entry_findings(_src_repo(tmp_path, cli, target="tool.cli:App.run")) == []
+
+
+@pytest.mark.parametrize("name, text", [
+    ("setup.py", 'from setuptools import setup\nsetup(install_requires=["zebrafish>=1"])\n'),
+    ("setup.py", 'from setuptools import setup\nsetup(extras_require={"x": ["zebrafish[a]>=1"]})\n'),
+    ("setup.py", 'from setuptools import setup\nNEEDS = ["zebrafish"]\nsetup(install_requires=NEEDS)\n'),
+    ("setup.py", 'import setuptools\nsetuptools.setup(install_requires="zebrafish\\nother")\n'),
+    ("setup.cfg", "[options]\ninstall_requires =\n    zebrafish>=1\n"),
+    ("setup.cfg", "[options.extras_require]\nx =\n    zebrafish\n"),
+    ("requirements/base.txt", "zebrafish==1\n"),
+    ("requirements/extras/x.txt", "zebrafish==1\n"),
+    ("packages/one/pyproject.toml", '[project]\nname = "one"\ndependencies = ["zebrafish"]\n'),
+    ("packages/one/setup.py", 'setup(install_requires=["zebrafish"])\n'),
+    ("packages/one/setup.cfg", "[options]\ninstall_requires = zebrafish\n"),
+    ("packages/one/requirements.txt", "zebrafish\n"),
+])
+def test_a_package_declared_in_any_ordinary_place_is_declared(tmp_path, name, text):
+    files = {"demo/use.py": "import zebrafish\n", "packages/one/one/__init__.py": "import zebrafish\n"}
+    assert "zebrafish" in _missing(tmp_path / "control", files)
+    assert "zebrafish" not in _missing(tmp_path / "declared", {**files, name: text})
+
+
+@pytest.mark.parametrize("table", [
+    "[tool.poetry.dependencies]\npython = \"^3.11\"\nzebrafish = \"^1\"\n",
+    "[tool.poetry.dev-dependencies]\nzebrafish = \"^1\"\n",
+    "[tool.poetry.group.x.dependencies]\nzebrafish = { version = \"1\" }\n",
+])
+def test_a_poetry_dependency_is_declared(tmp_path, table):
+    assert _missing(tmp_path, {"demo/use.py": "import zebrafish\n"}, pyproject=BARE + table) == set()
+
+
+def test_a_manifest_in_a_test_tree_declares_nothing(tmp_path):
+    files = {"demo/use.py": "import zebrafish\n",
+             "tests/fixtures/one/mod.py": "", "tests/fixtures/one/requirements.txt": "zebrafish\n"}
+    assert _missing(tmp_path, files) == {"zebrafish"}
+
+
+def test_a_package_declared_under_its_install_name_is_declared(tmp_path, monkeypatch):
+    monkeypatch.setattr("ghost_buster.structure._import_to_distribution", dict)
+    files = {"demo/use.py": "import bs4\nimport yaml\n"}
+    declares = BARE + 'dependencies = ["beautifulsoup4>=4"]\n'
+    assert _missing(tmp_path, files, pyproject=declares) == {"yaml"}
+
+
+def test_a_similar_declared_name_does_not_answer_for_an_import(tmp_path):
+    """The slopsquat check's own case: an invented name built from a real one."""
+    declares = BARE + 'dependencies = ["zebrafish-hub"]\n'
+    assert _missing(tmp_path, {"demo/use.py": "import zebrafish\n"}, pyproject=declares) == {"zebrafish"}
+
+
+@pytest.mark.parametrize("pyproject", [None, BARE])
+def test_setup_py_may_import_setuptools_when_no_build_list_is_given(tmp_path, pyproject):
+    files = {"setup.py": "from setuptools import setup\nimport zebrafish\nsetup()\n"}
+    assert _missing(tmp_path, files, pyproject=pyproject) == {"zebrafish"}
+
+
+@pytest.mark.parametrize("value", ["read()", "[read()]", "[1]", "A"])
+def test_a_computed_requirement_list_is_noted_and_the_finding_stays(tmp_path, value):
+    setup = f'A = ["a"]\nA = ["b"]\nsetup(install_requires={value})\n'
+    root = _repo(tmp_path, pyproject=BARE,
+                 files={"demo/use.py": "import zebrafish\n", "setup.py": setup})
+    model = _model(root)
+    assert "zebrafish" in {f.attributes.get("package") for f in derive_findings(model)}
+    assert any("setup.py computes install_requires" in note for note in model.unresolved)
+
+
+def test_a_broken_setup_cfg_does_not_stop_the_scan(tmp_path):
+    files = {"demo/use.py": "import zebrafish\n", "setup.cfg": "no section\n"}
+    assert _missing(tmp_path, files) == {"zebrafish"}
+
+
+def test_a_script_beside_its_helper_does_not_need_it_declared(tmp_path):
+    files = {"bench/simple.py": "import zebrafish\nimport quagga\n", "bench/zebrafish.py": ""}
+    assert _missing(tmp_path, files) == {"quagga"}
+
+
+def test_a_package_module_named_like_its_library_still_needs_it_declared(tmp_path):
+    files = {"demo/other.py": "import zebrafish\n", "demo/zebrafish.py": ""}
+    assert _missing(tmp_path, files) == {"zebrafish"}
