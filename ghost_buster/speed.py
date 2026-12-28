@@ -257,6 +257,23 @@ def _filled(loop_parts: List[ast.AST], names: Set[str]) -> bool:
     return False
 
 
+def _not_repeated_work(loop_parts: List[ast.AST]) -> Set[int]:
+    """Calls that repeating does not waste. One inside a `raise` runs at
+    most once, because it ends the loop. One whose result is thrown away
+    (`warn("...")` on a line of its own) is there for what it does, so
+    moving it out of the loop would change the program. 43 of 74 findings
+    on ten published projects (2026-12-28) were on lines like these."""
+    out: Set[int] = set()
+    for part in loop_parts:
+        for node in ast.walk(part):
+            if isinstance(node, ast.Raise):
+                out |= {id(c) for c in ast.walk(node) if isinstance(c, ast.Call)}
+            elif isinstance(node, ast.Expr):
+                value = node.value
+                out.add(id(value.value if isinstance(value, ast.Await) else value))
+    return out
+
+
 def _add(out: List[Pitstop], seen: Set[Pitstop], stop: Pitstop) -> None:
     if stop not in seen:
         seen.add(stop)
@@ -287,6 +304,7 @@ def find_pitstops(files: Sequence[Path]) -> List[Pitstop]:
             parts = _iterated(loop)
             memo = _memoised(parts)
             filled = _filled_each_pass(parts)
+            unrepeated = _not_repeated_work(parts)
             for part in parts:
                 for node in ast.walk(part):
                     # x in SOME_LIST, where SOME_LIST is a module-level list literal
@@ -309,6 +327,7 @@ def find_pitstops(files: Sequence[Path]) -> List[Pitstop]:
                             and not (_names(node) & variant)
                             and id(node) not in memo
                             and id(node) not in filled
+                            and id(node) not in unrepeated
                             and not _may_change(parts, node)):
                         _add(out, seen, Pitstop(path, node.lineno, INVARIANT_CALL,
                                                 f"`{node.func.id}(...)` with arguments the loop never changes"))

@@ -37,6 +37,11 @@ MUTANTS = [
      '        if name == "NotImplementedError":\n            return RAISES',
      "        return RAISES"),
 
+    ("an overload signature on a method is an empty body", _D,
+     "                if _is_overload(node):\n", "                if False:\n"),
+    ("an overload signature on a function is an empty body", _D,
+     "ast.AsyncFunctionDef)) or _is_overload(node):\n", "ast.AsyncFunctionDef)):\n"),
+
     # ---- the four ways a seam declares itself
     ("an abstract or Protocol base stops counting", _D,
      "    if hollow.owner in index.abstract_classes \\\n",
