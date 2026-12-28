@@ -1,6 +1,6 @@
 # ghost_tools
 
-Version 1.11.0 (`pyproject.toml`; see CHANGELOG.md). A Python toolkit that scans a code repository for things that are present and wrong: documentation that disagrees with the code, duplicated code, tests that cannot fail, committed secrets and structural leftovers. Seat 2 of 5 in the assurance circuit (the Scanner): [`ASSAY`](https://github.com/wking53214/ASSAY) and [`SWIZZLE`](https://github.com/wking53214/SWIZZLE) grade it, [`Warden`](https://github.com/wking53214/Warden) runs it, [`Judge`](https://github.com/wking53214/Judge) reads its output. See section 7 and STACK.md.
+Version 1.12.0 (`pyproject.toml`; see CHANGELOG.md). A Python toolkit that scans a code repository for things that are present and wrong: documentation that disagrees with the code, duplicated code, tests that cannot fail, committed secrets and structural leftovers. Seat 2 of 5 in the assurance circuit (the Scanner): [`ASSAY`](https://github.com/wking53214/ASSAY) and [`SWIZZLE`](https://github.com/wking53214/SWIZZLE) grade it, [`Warden`](https://github.com/wking53214/Warden) runs it, [`Judge`](https://github.com/wking53214/Judge) reads its output. See section 7 and STACK.md.
 
 Contents: [1 Role](#1-pipeline-position--role), [1b Install and run](#1b-how-to-install-and-run), [2 Scope](#2-full-system-scope--architectural-depth), [2b CNS connection](#2b-optional-cns-connection), [3 Non-goals](#3-what-it-does-not-do--non-goals), [3b Authority](#3b-role-in-the-authority-matrix-and-failure-behavior), [4 Status and gaps](#4-brutally-honest-current-status--gaps), [4b Known defects](#4b-known-defects-open), [4c What broke](#4c-what-broke-and-how-it-was-fixed), [4d Self-hosting](#4d-self-hosting), [4e Ceilings](#4e-ceilings-code-cannot-fix), [5 Invariants](#5-core-invariants--guarantees), [6 Inputs, outputs, exit codes](#6-inputs-outputs--type-contracts), [7 Circuit](#7-circuit-and-cns-connection).
 
@@ -49,7 +49,13 @@ python -m ruff check .
 python -m mypy
 ```
 
-Do not install the bare name `ghost-tools` from PyPI. The only release of that name there is 1.6.0 (checked 2026-10-22), an old upload of this project, not this code, and it has no `cns` extra. Do not install the bare name `cns` either: on PyPI that name is a different project. `Tests/test_install_hints.py` fails if a file a user reads tells them to `pip install` a bare name from this library.
+From PyPI, with the version floor:
+
+```
+pip install "ghost-tools>=1.12.0"
+```
+
+Keep the floor. PyPI also has 1.6.0, an old upload of this project; with the floor, pip stops with an error rather than install it. PyPI copies have no `cns` extra (PyPI refuses a dependency on a git URL), so CNS is a separate install, section 2b. Do not install the bare name `cns` either: on PyPI that name is a different project. `Tests/test_install_hints.py` fails if a file a user reads tells them to `pip install` a name from this library without that floor.
 
 ### The six commands, and a quick check
 
@@ -85,7 +91,7 @@ Seven rules the code is written to: silence is the defect; fail-closed; say what
 
 Defaults, all 27 detectors and the mutant census: [docs/REFERENCE.md](docs/REFERENCE.md), checked by the test suite. Which failure of AI-assisted work each tool catches, and which none does: [docs/FAILURE_MODES.md](docs/FAILURE_MODES.md).
 
-227 Python files (everything under the repository root except `Tests/fixtures`; `Tests/test_docs_claims.py` recounts them and fails if this number drifts). Stdlib-oriented CLI, no runtime dependencies, Python 3.11 to 3.13. Kernel scan measures duplication/drift against the `CNS` schema ([public](https://github.com/wking53214/CNS)) when present.
+228 Python files (everything under the repository root except `Tests/fixtures`; `Tests/test_docs_claims.py` recounts them and fails if this number drifts). Stdlib-oriented CLI, no runtime dependencies, Python 3.11 to 3.13. Kernel scan measures duplication/drift against the `CNS` schema ([public](https://github.com/wking53214/CNS)) when present.
 
 ## 2b. Optional CNS connection
 
@@ -95,8 +101,7 @@ nothing in CNS calls it (CNS's side is a pin, section 7). It is
 until a CNS-backed function is called. Install the pinned package from a checkout
 of this repository with `pip install -e '.[cns]'`, or install just CNS with
 `pip install "cns @ git+https://github.com/wking53214/CNS.git@v4.5.1"`. Do not ask PyPI
-for a `cns` extra of `ghost-tools`: the project of that name there is an older release
-(1.6.0) that has none, and it installs the wrong thing. Without CNS, `FindingGate`, `cns_chain` and
+for a `cns` extra of `ghost-tools`: the copies there have none. Without CNS, `FindingGate`, `cns_chain` and
 `check_report` raise `CnsNotInstalled` (an `ImportError` naming that command),
 and `translate_status` returns its advisory record as before. CNS is never
 modified by this package.
