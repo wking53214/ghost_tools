@@ -804,6 +804,9 @@ def test_a_similar_declared_name_does_not_answer_for_an_import(tmp_path):
 def test_setup_py_may_import_setuptools_when_no_build_list_is_given(tmp_path, pyproject):
     files = {"setup.py": "from setuptools import setup\nimport zebrafish\nsetup()\n"}
     assert _missing(tmp_path, files, pyproject=pyproject) == {"zebrafish"}
+    # The exemption itself: whether setuptools shows up as a finding depends on
+    # whether it is installed here, so the line above cannot see it on 3.11.
+    assert "setuptools" not in _reaches_for(tmp_path / "repo")
 
 
 @pytest.mark.parametrize("value", ["read()", "[read()]", "[1]", "A"])
