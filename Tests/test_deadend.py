@@ -378,3 +378,25 @@ def test_an_abc_with_nothing_abstract_is_not_a_seam(tmp_path):
         "a protocol", "a protocol ancestor", "named as a base", "named abstract"])
 def test_an_abc_that_earns_it_is_still_a_seam(tmp_path, source, extra):
     assert _sink(tmp_path, source, **extra) == []
+
+
+# --------------------------------------------------- signatures, not bodies
+
+_OVERLOADED = ("    @{mark}\n    def record(self, r: int) -> int: ...\n"
+               "    @{mark}\n    def record(self, r: str) -> str: ...\n")
+
+
+@pytest.mark.parametrize("mark", ["overload", "typing.overload"])
+def test_an_overload_signature_is_not_a_dead_end(tmp_path, mark):
+    source = "class Sink:\n" + _OVERLOADED.format(mark=mark) + "    def record(self, r):\n        return r\n"
+    assert _sink(tmp_path, source) == []
+
+
+def test_an_overloaded_method_with_an_empty_body_is_reported_once(tmp_path):
+    source = "class Sink:\n" + _OVERLOADED.format(mark="overload") + "    def record(self, r):\n        pass\n"
+    assert _sink(tmp_path, source) == ["Sink.record"]
+
+
+def test_an_overloaded_function_with_an_empty_body_is_reported_once(tmp_path):
+    source = "@overload\ndef record(r: int) -> int: ...\n\n\ndef record(r):\n    pass\n"
+    assert _sink(tmp_path, source) == ["record"]

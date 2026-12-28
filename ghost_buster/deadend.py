@@ -169,6 +169,12 @@ def _decorators(node: ast.AST) -> Set[str]:
             for d in getattr(node, "decorator_list", [])}
 
 
+def _is_overload(node: ast.AST) -> bool:
+    """`@overload` marks a signature for the type checker. Its body never
+    runs: the definition that follows it, under the same name, does."""
+    return "overload" in _decorators(node)
+
+
 def _base_names(node: ast.ClassDef) -> List[str]:
     return [getattr(b, "id", getattr(b, "attr", "")) for b in node.bases]
 
@@ -238,6 +244,8 @@ class _Index:
             for node in cls.body:
                 if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     continue
+                if _is_overload(node):
+                    continue
                 if _decorators(node) & _ABSTRACT_DECORATORS:
                     self.abstract_methods.add(f"{cls.name}.{node.name}")
                 shape = body_does_nothing(node)
@@ -251,7 +259,7 @@ class _Index:
 
     def _note_functions(self, path: Path, tree: ast.Module, test: bool) -> None:
         for node in tree.body:
-            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) or _is_overload(node):
                 continue
             shape = body_does_nothing(node)
             if shape is None:

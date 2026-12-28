@@ -354,3 +354,19 @@ def test_run_all_now_parses_once_under_the_profiler(tmp_path):
         run_all(files)
     parse = next(r for r in prof.redundancies() if r.what == "ast.parse")
     assert parse.repeated == 0, prof.render()
+
+
+@pytest.mark.parametrize("body, reported", [
+    ("raise ValueError(root)", False),
+    ("raise ValueError(load(root))", False),
+    ("warn(root)", False),
+    ("await warn(root)", False),
+    ("cfg = load(root)", True),
+    ("cfg = await load(root)", True),
+    ("return load(root)", True),
+])
+def test_an_error_or_a_discarded_result_is_not_repeated_work(tmp_path, body, reported):
+    """A raise ends the loop, and `warn(x)` on its own line is there for what
+    it does. The value a pass computes and keeps is still reported."""
+    files = _tree(tmp_path, {"m.py": f"async def f(root, items):\n    for i in items:\n        {body}\n"})
+    assert bool(find_pitstops(files)) is reported
