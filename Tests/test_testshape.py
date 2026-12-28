@@ -220,6 +220,39 @@ def test_an_assert_that_cannot_fail_is_no_assertion(tmp_path):
     assert [n for n, _, _ in found] == ["test_true", "test_one", "test_same"]
 
 
+def test_comparing_two_evaluations_of_a_call_is_an_assertion(tmp_path):
+    found = _shapes(tmp_path, '''\
+        def test_deterministic():
+            assert rank(stack) == rank(stack)
+
+
+        def test_cached():
+            assert corpus.parse(f) is corpus.parse(f)
+
+
+        def test_awaited():
+            assert (await fetch()) == (await fetch())
+
+
+        def test_next():
+            assert next(it) <= next(it)
+
+
+        def test_attribute_is_still_vacuous():
+            x = run()
+            assert x.a[0] == x.a[0]
+    ''')
+    assert [n for n, _, _ in found] == ["test_attribute_is_still_vacuous"]
+
+
+def test_a_discounted_assert_is_not_reported_as_no_assert(tmp_path):
+    files = _tree(tmp_path, {"tests/test_t.py": (
+        "def test_a():\n    x = run()\n    assert x == x\n\n\ndef test_b():\n    run()\n")})
+    vacuous, bare = detect_assertless_tests(files)
+    assert "cannot fail" in vacuous.summary and "No assert" not in vacuous.detail
+    assert bare.summary.endswith("asserts nothing") and "No assert" in bare.detail
+
+
 def test_two_classes_with_the_same_method_name_are_two_findings(tmp_path):
     files = _tree(tmp_path, {"tests/test_c.py": (
         "class TestA:\n    def test_runs(self):\n        pass\n\n\n"

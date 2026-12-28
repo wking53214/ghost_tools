@@ -179,8 +179,15 @@ def _is_stub(body: Sequence[ast.stmt]) -> bool:
     return True
 
 
+#: Nodes whose second evaluation may give something else.
+_EVALUATES_ANEW = (ast.Call, ast.Await, ast.Yield, ast.YieldFrom, ast.NamedExpr)
+
+
 def _tautology(node: ast.Assert) -> bool:
     """`assert True`, `assert 1`, `assert x == x`: an assert statement that cannot fail.
+
+    Two identical sides that call something are not that: `assert f() == f()` evaluates f twice, and
+    whether the two results agree is what is being tested (determinism, caching).
 
     The cheapest way to satisfy "the test must assert something" without asserting anything, and
     the one an agent under pressure to pass reaches for first. Red-teamed 2026-10-14."""
@@ -189,6 +196,8 @@ def _tautology(node: ast.Assert) -> bool:
         return bool(test.value)
     if (isinstance(test, ast.Compare) and len(test.ops) == 1
             and isinstance(test.ops[0], (ast.Eq, ast.Is, ast.LtE, ast.GtE))):
+        if any(isinstance(n, _EVALUATES_ANEW) for n in ast.walk(test)):
+            return False
         return ast.dump(test.left) == ast.dump(test.comparators[0])
     return False
 
@@ -252,6 +261,12 @@ _SHAPES = {
 
 def _finding(path: Path, func: _Func, shape: str, qualified: str) -> Finding:
     detector, severity, says, detail = _SHAPES[shape]
+    if shape == "assertless" and any(isinstance(node, ast.Assert) for node in ast.walk(func)):
+        # Same shape, so the finding keeps its identity; only the wording differs.
+        says = "has only asserts that cannot fail"
+        detail = ("Every assert in the body is a constant or compares an expression with itself, and nothing "
+                  "else in it asserts. The test can fail only by raising. MINOR for the same reason as a test "
+                  "with no assert.")
     return Finding(
         detector=detector,
         category=Category.VACUOUS_CHECK,
