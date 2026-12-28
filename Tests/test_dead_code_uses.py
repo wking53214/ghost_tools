@@ -9,6 +9,8 @@ from __future__ import annotations
 import textwrap
 from pathlib import Path
 
+import pytest
+
 from ghost_buster.mechanical import detect_dead_code
 
 
@@ -141,3 +143,34 @@ def test_vars_locals_and_sys_modules_with_computed_names_count(tmp_path):
 def test_no_computed_lookup_stays_no(tmp_path):
     facts = _facts(tmp_path, {"m.py": "def lonely(): pass\nx = globals()['other']\n"})
     assert facts["lonely"]["dynamic_lookup_possible"] == "no"
+
+
+# --------------------------------------------------- a help text is not a use
+
+def _reported(tmp_path, table, reader="def show():\n    return HELP['reconcile']\n\n\nshow()\n"):
+    (tmp_path / "ledger.py").write_text("def reconcile(entries):\n    return entries\n")
+    (tmp_path / "help.py").write_text(f"{table}\n\n\n{reader}")
+    found = detect_dead_code([tmp_path / "ledger.py", tmp_path / "help.py"])
+    return any(f.summary.startswith("'reconcile'") for f in found)
+
+
+PROSE = "HELP = {'reconcile': 'recompute every balance'}"
+
+
+def test_a_help_text_keyed_by_a_name_does_not_keep_it_alive(tmp_path):
+    assert _reported(tmp_path, PROSE)
+
+
+@pytest.mark.parametrize("table,reader", [
+    ("HELP = {'reconcile': load}", "HELP['reconcile']\n"),
+    ("HELP = {'reconcile': 'ledger:reconcile'}", "HELP['reconcile']\n"),
+    ("HELP = {'other': 'recompute every balance'}", "HELP['reconcile']\n"),
+    ("HELP = build()", "HELP['reconcile']\n"),
+    (PROSE, "HELP.update(plugins)\nHELP['reconcile']\n"),
+    (PROSE, "HELP['reconcile'] = load\nHELP['reconcile']\n"),
+    (PROSE, "register(HELP)\nHELP['reconcile']\n"),
+    (PROSE, "TABLE['reconcile']\n"),
+], ids=["a function", "a dotted name", "another key", "built elsewhere", "updated", "stored into", "handed over",
+        "another table"])
+def test_a_lookup_that_may_return_the_function_is_still_a_use(tmp_path, table, reader):
+    assert not _reported(tmp_path, table, reader)

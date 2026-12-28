@@ -21,6 +21,8 @@ from mutant_harness import assert_killed, run_tests_with_mutation
 TESTS = "Tests/test_deadend.py"
 _D = "ghost_buster/deadend.py"
 
+_ABC = "ghost_buster/deadend.py"
+
 MUTANTS = [
     # ---- the evidence that makes it speak
     ("an uncalled stub is reported too", _D,
@@ -37,8 +39,8 @@ MUTANTS = [
 
     # ---- the four ways a seam declares itself
     ("an abstract or Protocol base stops counting", _D,
-     "    if hollow.owner in index.abstract_classes:",
-     "    if False:"),
+     "    if hollow.owner in index.abstract_classes \\\n",
+     "    if False \\\n"),
     ("@abstractmethod stops counting", _D,
      "    if hollow.qualified in index.abstract_methods:",
      "    if False:"),
@@ -96,6 +98,28 @@ MUTANTS = [
      '                  "if the answer matters."',
      '                  "scan was not pointed at cannot exist. Nothing will ever "\n'
      '                  "provide one."'),
+
+    # Abstract in name only.
+    ("an ABC with nothing abstract is taken at its word", _ABC,
+     "    if cls in index.protocols or subclasses.get(cls) or _says_it_is_a_base(cls):\n        return False\n",
+     "    return False\n"),
+    ("a protocol has to earn it too", _ABC,
+     "    if cls in index.protocols or subclasses.get(cls)", "    if subclasses.get(cls)"),
+    ("an ABC with a subclass is reported", _ABC,
+     "    if cls in index.protocols or subclasses.get(cls)", "    if cls in index.protocols"),
+    ("a class named as a base is reported", _ABC, " or _says_it_is_a_base(cls):\n", ":\n"),
+    ("a base the scan cannot name is ignored", _ABC,
+     '    if "" in index.bases.get(cls, []):', "    if False:"),
+    ("an ancestor defined elsewhere is ignored", _ABC,
+     "    if any(a not in index.bases or a in index.protocols for a in ancestors):\n",
+     "    if any(a in index.protocols for a in ancestors):\n"),
+    ("a protocol ancestor is ignored", _ABC,
+     "    if any(a not in index.bases or a in index.protocols for a in ancestors):\n",
+     "    if any(a not in index.bases for a in ancestors):\n"),
+    ("inherited abstract methods are ignored", _ABC,
+     "    return not owners & {cls, *ancestors}\n", "    return cls not in owners\n"),
+    ("raising NotImplementedError under an ABC is reported", _ABC,
+     "            and (hollow.is_loud ", "            and (False "),
 ]
 
 

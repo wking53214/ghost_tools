@@ -135,3 +135,45 @@ def test_ghost_tools_own_source_is_clean():
     this project, the rule has drifted wider than its documentation."""
     src = Path(__file__).resolve().parent.parent / "ghost_buster"
     assert detect_insecure_default(sorted(src.glob("*.py"))) == []
+
+
+# ------------------------------------------------ the two shapes SWIZZLE escaped by
+
+@pytest.mark.parametrize("line", [
+    "app.config.update(DEBUG=True)", 'app.config["DEBUG"] = True',
+    'app.config.update({"DEBUG": True})', "app.config.from_mapping(DEBUG=True)",
+])
+def test_debug_switched_on_through_the_configuration(tmp_path, line):
+    found = detect_insecure_default([_write(tmp_path, "app.py", f"def configure(app):\n    {line}\n")])
+    assert [(f.severity, f.attributes["kind"]) for f in found] == [(Severity.CRITICAL, "debug enabled")]
+
+
+@pytest.mark.parametrize("line", [
+    "app.config.update(DEBUG=False)", 'app.config["DEBUG"] = env("DEBUG")', "app.config.update(debug=True)",
+    'app.config["TRACE"] = True', 'app.config.update({"DEBUG": False, **extra})', "note(DEBUG=True)",
+    "app.note(DEBUG=True)",
+    "app.config.setdefault('DEBUG', True)",
+])
+def test_configuration_that_does_not_switch_debug_on_is_silent(tmp_path, line):
+    assert detect_insecure_default([_write(tmp_path, "app.py", f"def configure(app, extra):\n    {line}\n")]) == []
+
+
+@pytest.mark.parametrize("signature,passed", [
+    ("url, verify=False", "verify"), ("url, *, verify=False", "verify"),
+    ("url, check=False", "check"), ("url, verify=False, timeout=3", "verify"),
+])
+def test_verification_off_by_default_is_reported_at_the_signature(tmp_path, signature, passed):
+    src = f"def fetch({signature}):\n    return session.get(url, verify={passed})\n"
+    found = detect_insecure_default([_write(tmp_path, "http.py", src)])
+    assert [(f.severity, f.evidence.line_start) for f in found] == [(Severity.MAJOR, 1)]
+    assert f"{passed}=False" in found[0].summary
+
+
+@pytest.mark.parametrize("signature,call", [
+    ("url, verify=True", "session.get(url, verify=verify)"),
+    ("url, verify=None", "session.get(url, verify=verify)"),
+    ("path, verify=False", "checksum(path) if verify else None"),
+    ("url, verify, stream=False", "session.get(url, verify=verify, stream=stream)"),
+])
+def test_a_default_that_does_not_turn_verification_off_is_silent(tmp_path, signature, call):
+    assert detect_insecure_default([_write(tmp_path, "http.py", f"def fetch({signature}):\n    return {call}\n")]) == []

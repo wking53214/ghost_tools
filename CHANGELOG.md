@@ -6,6 +6,32 @@ accepted by the publish workflow.
 
 ## Unreleased
 
+- **The ten defects SWIZZLE planted and ghost_buster missed are now reported (0 of 10 before, 10 of 10 now).** SWIZZLE
+  0.8.13 plants each one in a small repository and proves it by running it. Each fix reads evidence instead of
+  lengthening a list of names:
+  - `sql_injection` follows a statement one step back: through a local name (`sql = f"..."; execute(sql)`), and through
+    a wrapper, recognised because it executes its own parameter and not by what it is called (`ghost_buster/sqlflow.py`).
+    A leading SQL comment no longer hides a statement, here or in `destructive_sql`.
+  - `sql_injection`, `destructive_sql` and `insecure_default` still skip `test/`, `tests/`, `testing/` and `fixtures/`,
+    except for a file there that non-test code imports (`ghost_buster/liveness.py`).
+  - `insecure_default` reads `DEBUG` switched on through a config (`config.update(DEBUG=True)`, `config["DEBUG"] = True`,
+    `from_mapping`) and a parameter that defaults to False and is passed on as `verify=`.
+  - `swallowed_exception` reports a function that is one guarded block, loses every exception to `.debug(...)` or
+    `suppress(Exception)`, and returns success either way. Debug logging and `suppress` anywhere else stay unreported.
+  - `dead_end_call` no longer takes `ABC` at its word: with nothing abstract, no subclass and an ordinary name, a silent
+    empty method that live code calls is a dead end. One that raises NotImplementedError is still a seam.
+  - `dead_code` no longer counts `HELP["name"]` as a use when the table is a fixed dict and the value is a sentence.
+- **What it costs, measured before and after** on 39 published packages (18,102 `.py` files): `sql_injection` went from
+  110 findings to 172, every other detector above is unchanged, and no earlier finding was lost. The 62 new ones are
+  the construct already reported when it was on one line, mostly table and column names in database libraries (datasette,
+  sqlite-utils, luigi, SQLAlchemy, pandas, pony, peewee). Five repositories of this library: no change. A project that
+  builds SQL in a variable may see new CRITICAL findings; an `IN (?, ?, ?)` list built from question marks is safe and is
+  still reported. Packages: aiohttp 3.14.5, alembic 1.20.1, ansible_core 2.21.7, apache_superset 6.1.0, boto3 1.45.8, buildbot 4.3.0, celery 5.7.0, dataset 2.0.0, datasette 0.65.7, dbt_core 1.12.8, django 6.1.4, docker 7.2.0, fabric 3.2.3, flask 3.1.3, frappe_bench 5.32.0, homeassistant 2025.1.4, httpx 0.29.0, jinja2 3.1.6, jupyter_server 2.21.3, luigi 3.8.1, mlflow 3.19.0, odoo_client_lib 2.0.1, pandas 3.1.2, paramiko 5.1.0, peewee 4.5.5, pip 26.3.1, pony 0.7.20, pymysql 1.2.4, records 0.6.0, requests 2.34.2, scrapy 2.20.0, sentry_sdk 3.1.0, setuptools 84.2.1, sqlalchemy 2.1.10, sqlite_utils 4.4, streamlit 1.69.0, tornado 6.6.2, werkzeug 3.1.9, yt_dlp 2026.12.12.
+- SWIZZLE's own summary still says one clean fixture is disturbed. `dispatch_by_decorator` contains a `run` that nothing
+  calls, which `dead_code` reports correctly; the fixture needs the fix, in SWIZZLE.
+- New `Tests/test_dead_code_uses_mutants.py`; new cases and mutants in the existing files for the four other detectors.
+  Mutants edited because the line they break was rewritten: six in `test_sql_mutants.py`, three in
+  `test_insecure_default_mutants.py`, one in `test_deadend_mutants.py`. No existing test was changed.
 - The CNS pin (the `cns` extra) moves from `v4.4.0` to `v4.5.1` (`37e336a9ce82f34c26e4e4d7d9ae9666596b5604`, a lightweight tag), on the same lines as the move below. The `cns` package is the same in both but for its version string.
 - The CNS pin (the `cns` extra) moves from `v4.3.0` to `v4.4.0` (`3c3321710eba7549bd13ee4c7e227399e4021722`, a lightweight tag), on the lines the 4.3.0 repin moved: `pyproject.toml`, `ghost_buster/cns_adapter.py`, the README, the CI workflow and the tests that state the pin. Reason: CNS 4.4.0 adds `Evidence.claim_test`, which Warden and Judge use, and every repository that pins CNS moves to it. No ghost_buster behaviour changed and no test was edited beyond the pin text.
 

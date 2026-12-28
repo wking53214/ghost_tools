@@ -19,7 +19,12 @@ Both are empty. The difference is not in the body, it is in whether anything
 in the world is arranged to fill it -- which is decidable, and is the same
 rule the cassette check uses in naming.py: a seam DECLARES itself.
 
-    declared by inheritance    ABC, ABCMeta or Protocol base
+    declared by inheritance    ABC, ABCMeta or Protocol base. An ABC has to
+                               earn it: with no abstract method of its own or
+                               inherited, and no subclass, Python will
+                               instantiate it and nothing will fill the body
+                               (a name like TerminalBase still counts, and so
+                               does raising NotImplementedError)
     declared by decorator      @abstractmethod, @abstractproperty
     declared by use            a subclass, anywhere in the scan, that
                                actually overrides it with a real body
@@ -89,6 +94,9 @@ LOUD = frozenset({RAISES})
 
 _ABSTRACT_BASES = frozenset({"ABC", "ABCMeta", "Protocol"})
 _ABSTRACT_DECORATORS = frozenset({"abstractmethod", "abstractproperty"})
+
+# A class so named is there to be subclassed, possibly by another repository.
+_BASE_WORDS = ("Base", "Abstract", "Interface", "Mixin")
 
 # The Null Object pattern and the test double: an empty body that IS the
 # implementation.
@@ -191,6 +199,7 @@ class _Index:
         self.bases: Dict[str, List[str]] = {}
         self.real_methods: Dict[str, Set[str]] = defaultdict(set)
         self.abstract_classes: Set[str] = set()
+        self.protocols: Set[str] = set()
         self.abstract_methods: Set[str] = set()
         self.real_functions: Set[str] = set()
         self.called: Set[str] = set()
@@ -224,6 +233,8 @@ class _Index:
             self.bases[cls.name] = bases
             if _ABSTRACT_BASES & set(bases):
                 self.abstract_classes.add(cls.name)
+            if "Protocol" in bases:
+                self.protocols.add(cls.name)
             for node in cls.body:
                 if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
                     continue
@@ -264,6 +275,32 @@ class _Index:
         return out
 
 
+def _says_it_is_a_base(name: str) -> bool:
+    """`TerminalBase` with no subclass in the scan is a hook for plugins that
+    live elsewhere: ansible-core's, the only false positive this rule produced
+    on 39 published packages."""
+    bare = name.lstrip("_")
+    return bare.startswith(_BASE_WORDS) or bare.endswith(_BASE_WORDS)
+
+
+def _abstract_in_name_only(index: _Index, subclasses: Dict[str, List[str]], cls: str) -> bool:
+    """`class Sink(ABC)` with nothing abstract about it but the word.
+
+    True only when the scan can see all of it: not a Protocol, no abstract
+    method on the class or on any ancestor, every ancestor defined here (one
+    that is not could bring abstract methods along), no subclass, and a name
+    that does not say one is expected."""
+    if cls in index.protocols or subclasses.get(cls) or _says_it_is_a_base(cls):
+        return False
+    ancestors = index.ancestry(cls) - _ABSTRACT_BASES
+    if "" in index.bases.get(cls, []):          # a base this scan cannot name
+        return False
+    if any(a not in index.bases or a in index.protocols for a in ancestors):
+        return False
+    owners = {name.split(".", 1)[0] for name in index.abstract_methods}
+    return not owners & {cls, *ancestors}
+
+
 def _declared_seam(index: _Index, subclasses: Dict[str, List[str]],
                    hollow: Hollow) -> str | None:
     """Why this empty body is empty ON PURPOSE, or None if nothing says so."""
@@ -271,7 +308,9 @@ def _declared_seam(index: _Index, subclasses: Dict[str, List[str]],
         if hollow.name in index.real_functions:
             return "another definition of the same function has a real body"
         return None
-    if hollow.owner in index.abstract_classes:
+    if hollow.owner in index.abstract_classes \
+            and (hollow.is_loud        # raising is the older way to write abstract
+                 or not _abstract_in_name_only(index, subclasses, hollow.owner)):
         return f"{hollow.owner} declares an abstract or Protocol base"
     if hollow.qualified in index.abstract_methods:
         return "declared @abstractmethod"
@@ -313,8 +352,9 @@ def detect_dead_end_calls(files: Sequence[Path]) -> List[Finding]:
                 f"{hollow.path.name}:{hollow.line} defines `{hollow.qualified}` "
                 f"with a body of `{hollow.shape}`, something in the scanned set "
                 "calls it, and nothing in the scanned set is arranged to fill "
-                "it: no abstract or Protocol base, no @abstractmethod, and no "
-                "subclass overriding it with a real body.\n"
+                "it: no Protocol base, no ABC with an abstract method or a "
+                "subclass, no @abstractmethod, and no subclass overriding it "
+                "with a real body.\n"
                 + ("A raised NotImplementedError is the loud shape. It stops "
                    "and names itself, so it is MINOR: a caller finds out.\n"
                    if loud else

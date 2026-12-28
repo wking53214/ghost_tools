@@ -346,3 +346,35 @@ def test_an_uncalled_stub_is_left_to_dead_code(tmp_path):
         "core.py": "class Router:\n    def dispatch(self, e):\n        pass\n",
     })
     assert find_dead_ends(files) == []
+
+
+# --------------------------------------------------- abstract in name only
+
+_RUN = "def run(a, r):\n    return a.record(r)\n"
+_HOLLOW = "    def record(self, entry):\n        'Append entry to the log.'\n"
+
+
+def _sink(tmp_path, source, **extra):
+    return [h.qualified for h in find_dead_ends(_tree(tmp_path, {
+        "core.py": source, "runner.py": _RUN, **{f"{k}.py": v for k, v in extra.items()}}))]
+
+
+def test_an_abc_with_nothing_abstract_is_not_a_seam(tmp_path):
+    """Python instantiates it, live code calls it, and nothing is written."""
+    assert _sink(tmp_path, "from abc import ABC\n\n\nclass Sink(ABC):\n" + _HOLLOW) == ["Sink.record"]
+
+
+@pytest.mark.parametrize("source,extra", [
+    ("class Sink(ABC):\n" + _HOLLOW + "    @abstractmethod\n    def open(self): ...\n", {}),
+    ("class Root(ABC):\n    @abstractmethod\n    def open(self): ...\n\n\nclass Sink(Root, ABC):\n" + _HOLLOW, {}),
+    ("class Sink(ABC):\n" + _HOLLOW, {"other": "class Quiet(Sink):\n    def other(self):\n        return 1\n"}),
+    ("class Sink(Imported, ABC):\n" + _HOLLOW, {}),
+    ("class Sink(Imported[int], ABC):\n" + _HOLLOW, {}),
+    ("class Sink(Protocol):\n" + _HOLLOW, {}),
+    ("class Shape(Protocol):\n    size: int\n\n\nclass Sink(Shape, ABC):\n" + _HOLLOW, {}),
+    ("class SinkBase(ABC):\n" + _HOLLOW, {}),
+    ("class _AbstractSink(ABC):\n" + _HOLLOW, {}),
+], ids=["abstract method", "inherited abstract method", "a subclass", "a base from elsewhere", "a subscripted base",
+        "a protocol", "a protocol ancestor", "named as a base", "named abstract"])
+def test_an_abc_that_earns_it_is_still_a_seam(tmp_path, source, extra):
+    assert _sink(tmp_path, source, **extra) == []
