@@ -164,7 +164,7 @@ def translate_finding(finding: Any, *, gate_name: str = "ghost_tools.cns_adapter
 #: Commands that work. PyPI refuses an extra that points at a git URL, so no copy of ghost-tools there has a `cns`
 #: extra; it exists only in this repository (a checkout or the git URL).
 INSTALL_HINT = ("from a ghost_tools checkout: pip install -e '.[cns]'; "
-                'for CNS alone: pip install "cns @ git+https://github.com/wking53214/CNS.git@v4.5.1"')
+                'for CNS alone: pip install "cns @ git+https://github.com/wking53214/CNS.git@v5.0.0"')
 
 #: What a gate's ``subject`` is when the finding has no readable id.
 DEFAULT_SUBJECT = "finding"
