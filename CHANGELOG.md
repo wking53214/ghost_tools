@@ -9,6 +9,8 @@ accepted by the publish workflow.
 - The CNS pin (the `cns` extra) moves from `v4.5.1` to `v5.0.0` (`728eda653956865dd3032104d355780191fae8de`, a lightweight tag). The
   `cns` package is the same in both but for its version string; the breaking changes are in `cns_composition`, which
   ghost_tools does not import.
+  The same pin text is also committed on `2a550dd` (1.11.0), as `f2ec2f1`, and merged here: Warden pins that commit, so it
+  can move to CNS `v5.0.0` without taking the detectors 1.12.0 changed. The merge adds nothing to the files here.
 
 ## 1.12.0 (2026-12-28)
 
