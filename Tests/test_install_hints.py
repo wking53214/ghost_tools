@@ -4,7 +4,7 @@ The hint `pip install 'ghost-tools[cns]'` resolved on PyPI to the owner's older 
 extra (its extras are `semantic` and `dev`), so it installed the wrong thing and the CNS tests and adapter stayed
 unusable. The stack's repositories are not published to PyPI under their own names as these versions; what works is an
 install from a checkout (`pip install -e '.[cns]'`) or from the repository at a pinned tag
-(`pip install "cns @ git+https://github.com/wking53214/CNS.git@v4.5.1"`).
+(`pip install "cns @ git+https://github.com/wking53214/CNS.git@v5.0.0"`).
 
 One form of the PyPI name is accepted since 1.12.0, the first release after 1.6.0 that PyPI took: `ghost-tools` with a
 floor of 1.12.0 or later and no extras. It cannot resolve to 1.6.0. Asking for the `cns` extra there is still wrong.
@@ -104,7 +104,7 @@ def test_only_a_floor_that_excludes_the_old_release_is_accepted():
 def test_the_checker_accepts_the_commands_that_work():
     assert bare_circuit_requirements("pip install -e '.[cns]'") == []
     assert bare_circuit_requirements('pip install -e ".[dev]"') == []
-    assert bare_circuit_requirements('pip install "cns @ git+https://github.com/wking53214/CNS.git@v4.5.1"') == []
+    assert bare_circuit_requirements('pip install "cns @ git+https://github.com/wking53214/CNS.git@v5.0.0"') == []
     assert bare_circuit_requirements("python -m pip install ./swizzle pytest") == []
     assert bare_circuit_requirements("pip install -r requirements.txt anthropic") == []
 
