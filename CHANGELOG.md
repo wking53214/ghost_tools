@@ -6,6 +6,10 @@ accepted by the publish workflow.
 
 ## Unreleased
 
+- New opt-in check, `ghost-buster --orphan-files`: Python files that no import, code or config refers to. A script a
+  document names, test files and files run by convention are left alone, and so is a folder that a plugin loader reads
+  wholesale. A default scan reports it under `unmeasured` as not asked for and finds nothing new. New
+  `ghost_buster/orphans.py` and `Tests/test_orphans.py`.
 - The CNS pin (the `cns` extra) moves from `v4.5.1` to `v5.0.0` (`728eda653956865dd3032104d355780191fae8de`, a lightweight tag). The
   `cns` package is the same in both but for its version string; the breaking changes are in `cns_composition`, which
   ghost_tools does not import.

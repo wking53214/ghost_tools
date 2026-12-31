@@ -288,6 +288,13 @@ def _build_parser() -> "_Parser":
              "if it exists)",
     )
     parser.add_argument(
+        "--orphan-files", action="store_true",
+        help="OPT-IN, because it is a judgment about the whole folder. Report Python files that "
+             "no import, code or config refers to (a script a document names is left alone). "
+             "Each one fails the run like any major finding until it is used, removed or "
+             "--accept'ed. Use from outside the scanned folder is not seen.",
+    )
+    parser.add_argument(
         "--mutate", action="store_true",
         help="OPT-IN, on cost -- one pytest process per mutant, so a large "
              "suite can run for hours; every other check is on by default. "
