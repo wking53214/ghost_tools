@@ -80,6 +80,7 @@ A quick check without the full suite (a few seconds, checked 2026-12-09 on 1.11.
 ghost-buster              present-and-wrong
 ghost-buster --profile    repeated work
 ghost-buster --mutate     tests that pass with the named thing broken
+ghost-buster --orphan-files  Python files nothing refers to
 ghost-triage              human decision, recorded
 ghost-writer              worth documenting
 blackhole-extrapolator    ones that went up in smoke
@@ -89,9 +90,11 @@ ghost-rank                findings ranked by severity and by who depends on the 
 
 Seven rules the code is written to: silence is the defect; fail-closed; say what was established (`CONFIRMED` vs `REASONED`); measured before built (`ghost_buster/calibration.json`); memory only adds (ledger never suppresses); a scan with `--no-tests` writes nothing; a human decides.
 
+`--orphan-files` is off unless asked for. It reports a Python file that no import, code or config refers to, and leaves alone a script that a document names, so a CI job can turn it on and `--accept` the files it means to keep. It does not see a group of files that only refer to each other, or use from another repository.
+
 Defaults, all 27 detectors and the mutant census: [docs/REFERENCE.md](docs/REFERENCE.md), checked by the test suite. Which failure of AI-assisted work each tool catches, and which none does: [docs/FAILURE_MODES.md](docs/FAILURE_MODES.md).
 
-229 Python files (everything under the repository root except `Tests/fixtures`; `Tests/test_docs_claims.py` recounts them and fails if this number drifts). Stdlib-oriented CLI, no runtime dependencies, Python 3.11 to 3.13. Kernel scan measures duplication/drift against the `CNS` schema ([public](https://github.com/wking53214/CNS)) when present.
+231 Python files (everything under the repository root except `Tests/fixtures`; `Tests/test_docs_claims.py` recounts them and fails if this number drifts). Stdlib-oriented CLI, no runtime dependencies, Python 3.11 to 3.13. Kernel scan measures duplication/drift against the `CNS` schema ([public](https://github.com/wking53214/CNS)) when present.
 
 ## 2b. Optional CNS connection
 

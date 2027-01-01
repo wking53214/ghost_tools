@@ -51,6 +51,7 @@ from .mechanical import run_all
 from .mutation import run_mutations
 from .project import render_report as render_project_report, scan as scan_project
 from . import corpus
+from .orphans import render_report as render_orphan_report, scan as scan_orphans
 from .schema import Finding, disambiguate_ids, paths_from_scan_root, scanning
 from .secrets import render_report as render_secrets_report, scan as scan_secrets
 from .speed import Profile
@@ -569,6 +570,15 @@ def _run_opt_in_analyses(args, files, findings, checks, say, reasons=None):
         _note_if_not_run(checks, reasons, "kernel", kernel_report, "kernel check did not run")
     else:
         _not_requested(checks, reasons, "kernel", "kernel check", "--kernel PATH", say)
+
+    if args.orphan_files:
+        orphan_findings, orphan_report = scan_orphans(args.path, files, _EXCLUDED_DIRS | set(args.exclude))
+        say(render_orphan_report(orphan_report))
+        findings.extend(orphan_findings)
+        checks["orphan_files"] = _state(orphan_report)
+        _note_if_not_run(checks, reasons, "orphan_files", orphan_report, "orphan-file check did not run")
+    else:
+        _not_requested(checks, reasons, "orphan_files", "orphan-file check", "--orphan-files", say)
     return mutation_run
 
 
