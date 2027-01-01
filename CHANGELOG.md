@@ -6,6 +6,7 @@ accepted by the publish workflow.
 
 ## Unreleased
 
+- CI's self-scan now runs `--orphan-files`, so a new Python file that nothing refers to fails the `self-scan` job.
 - New opt-in check, `ghost-buster --orphan-files`: Python files that no import, code or config refers to. A script a
   document names, test files and files run by convention are left alone, and so is a folder that a plugin loader reads
   wholesale. A default scan reports it under `unmeasured` as not asked for and finds nothing new. New
