@@ -24,6 +24,8 @@ accepted by the publish workflow.
   commit, passed unmeasured. Both now fail.
 - **CI pins.** `actions/checkout` moves from `v4.2.2` to `v7.0.1` and `actions/setup-python` from `v5.6.0` to `v7.1.0`,
   in both workflows. The old releases were built for Node.js 20, which GitHub's runners no longer have.
+- The README's install command without a checkout names the release tag `v1.12.0` instead of the default branch, which
+  changes with every merge.
 
 ## 1.12.0 (2026-12-28)
 
