@@ -125,6 +125,22 @@ def test_a_new_branch_that_shares_no_history_with_main_fails(repo, new_branch):
     assert result.stdout == ""
 
 
+def test_a_lone_commit_is_not_the_first_commit_where_the_repository_has_others(repo, new_branch):
+    _git(repo, "checkout", "-q", "--orphan", "claude/unrelated")
+    _commit(repo, "other1")
+    result = _run(repo, "push", ZEROS, ref="refs/heads/claude/unrelated")
+    assert result.returncode == 1, (result.stdout, result.stderr)
+    assert result.stdout == "" and "SKIPPED" not in result.stderr
+
+
+def test_main_overwritten_by_a_lone_commit_is_not_the_first_commit(repo):
+    _commit(repo, "one")
+    for before in ("1234567890123456789012345678901234567890", ""):
+        result = _run(repo, "push", before)
+        assert result.returncode == 1, (before, result.stdout, result.stderr)
+        assert result.stdout == "" and "SKIPPED" not in result.stderr
+
+
 def test_a_new_branch_fails_when_main_was_not_fetched(repo, new_branch):
     _git(repo, "update-ref", "-d", "refs/remotes/origin/main")
     result = _run(repo, "push", ZEROS, ref="refs/heads/claude/topic")
