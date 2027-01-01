@@ -6,7 +6,8 @@ exit 0: a gate that passes because it had nothing to compare against is not a
 gate. The logic now lives in `.github/scripts/resolve-swizzle-base.sh` and has
 three outcomes, each held here:
 
-    0  a base (stdout): run the comparison
+    0  a base (stdout): run the comparison. For the first push of a new branch
+       that is the commit where it left main
     3  the repository's very first commit: the one allowed skip, announced
     1  no base where one must exist: the gate FAILS
 """
@@ -43,8 +44,8 @@ def repo(tmp_path):
     return path
 
 
-def _run(repo, event, before=""):
-    env = {**os.environ, "EVENT": event, "BEFORE": before}
+def _run(repo, event, before="", ref="refs/heads/main"):
+    env = {**os.environ, "EVENT": event, "BEFORE": before, "REF": ref}
     return subprocess.run(["bash", str(SCRIPT), str(repo)], env=env, capture_output=True, text=True)
 
 
@@ -77,6 +78,58 @@ def test_a_push_with_no_previous_head_fails_where_history_exists(repo):
         assert result.returncode == 1, (before, result.stdout, result.stderr)
         assert result.stdout == ""
         assert "::error::swizzle gate" in result.stderr
+
+
+@pytest.fixture
+def new_branch(repo):
+    """A branch of two commits, off a main that has moved on since; returns where it left main."""
+    _commit(repo, "one")
+    left_main_at = _commit(repo, "two")
+    _git(repo, "checkout", "-q", "-b", "claude/topic")
+    _commit(repo, "topic1")
+    _commit(repo, "topic2")
+    _git(repo, "checkout", "-q", "main")
+    _git(repo, "update-ref", "refs/remotes/origin/main", _commit(repo, "main3"))
+    _git(repo, "checkout", "-q", "claude/topic")
+    return left_main_at
+
+
+def test_the_first_push_of_a_new_branch_is_compared_against_where_it_left_main(repo, new_branch):
+    result = _run(repo, "push", ZEROS, ref="refs/heads/claude/topic")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == new_branch
+    assert "first push of a new branch" in result.stderr
+
+
+def test_only_a_new_branch_gets_the_comparison_with_main(repo, new_branch):
+    unreachable = "1234567890123456789012345678901234567890"
+    for before, ref in (
+        (unreachable, "refs/heads/claude/topic"),  # a force-push that orphaned the old head
+        ("", "refs/heads/claude/topic"),
+        (ZEROS, "refs/heads/main"),  # main re-created: it would be compared with itself
+        (ZEROS, ""),
+        (ZEROS, "refs/tags/v1"),
+    ):
+        result = _run(repo, "push", before, ref=ref)
+        assert result.returncode == 1, (before, ref, result.stdout, result.stderr)
+        assert result.stdout == ""
+        assert "::error::swizzle gate" in result.stderr
+
+
+def test_a_new_branch_that_shares_no_history_with_main_fails(repo, new_branch):
+    _git(repo, "checkout", "-q", "--orphan", "claude/unrelated")
+    _commit(repo, "other1")
+    _commit(repo, "other2")
+    result = _run(repo, "push", ZEROS, ref="refs/heads/claude/unrelated")
+    assert result.returncode == 1, (result.stdout, result.stderr)
+    assert result.stdout == ""
+
+
+def test_a_new_branch_fails_when_main_was_not_fetched(repo, new_branch):
+    _git(repo, "update-ref", "-d", "refs/remotes/origin/main")
+    result = _run(repo, "push", ZEROS, ref="refs/heads/claude/topic")
+    assert result.returncode == 1, (result.stdout, result.stderr)
+    assert result.stdout == ""
 
 
 def test_the_first_commit_is_the_one_allowed_skip_and_it_is_loud(repo):
@@ -126,6 +179,7 @@ def test_the_script_is_executable_because_the_workflow_runs_it_directly():
 def test_the_workflow_uses_the_script_and_no_longer_passes_on_a_missing_base():
     assert "resolve-swizzle-base.sh" in WORKFLOW
     assert "no reachable base revision" not in WORKFLOW
+    assert "REF: ${{ github.ref }}" in WORKFLOW
     gate = WORKFLOW[WORKFLOW.index("      - name: Regression gate"):]
     # the only exit 0 in the step is the explicit first-commit outcome (rc 3)
     assert gate.count("exit 0") == 1

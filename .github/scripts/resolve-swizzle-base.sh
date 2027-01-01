@@ -2,10 +2,13 @@
 # Decide which revision the swizzle/assay gate compares this change against.
 #
 # Usage: resolve-swizzle-base.sh GHOST_TOOLS_DIR
-# Environment: EVENT (github.event_name), BEFORE (github.event.before).
+# Environment: EVENT (github.event_name), BEFORE (github.event.before), REF
+# (github.ref).
 #
 # Exit codes, each of which is an outcome the job reports in words:
 #   0  stdout is the base revision (a full commit SHA). Run the gate against it.
+#      The first push of a new branch has no previous head (BEFORE is all zeros),
+#      so its base is the commit where it left origin/main. Never for main itself.
 #   3  the very first commit of the repository: there is nothing to compare
 #      against and nothing to regress from. ALLOWED, and announced with a
 #      ::warning:: so it is visible on the run. This is the only skip.
@@ -55,6 +58,11 @@ case "$event" in
       # HEAD has no parent: the root commit.
       echo "::warning::swizzle gate: SKIPPED on purpose: this is the first commit of the repository ($(git -C "$repo" rev-parse --short HEAD)), so there is no earlier revision to compare against. Every later push and pull request is gated and fails if its base cannot be found." >&2
       exit 3
+    elif [ "$before" = "$zeros" ] && [[ "${REF:-}" == refs/heads/* ]] && [ "$REF" != refs/heads/main ] \
+      && base="$(git -C "$repo" merge-base refs/remotes/origin/main HEAD 2>/dev/null)"; then
+      # A branch GitHub has just created. Only all zeros means that: an unreachable
+      # or empty BEFORE is a force-push or a broken event, and still fails below.
+      echo "swizzle gate: first push of a new branch, compared against where it left main ($base)" >&2
     else
       fail "push event with base '${before:-none}', which is not a reachable commit in a repository that has history. The gate cannot tell whether this change made ghost_buster worse, so it fails instead of passing. Re-run it from a pull request."
     fi

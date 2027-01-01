@@ -205,6 +205,7 @@ jobs:
           GHOST_TOOLS: ${{ github.workspace }}/ghost_tools
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
+          REF: ${{ github.ref }}
         run: |
           # The base revision is resolved by a script with three outcomes (see
           # it, and Tests/test_swizzle_base.py): a base (run the gate), the
