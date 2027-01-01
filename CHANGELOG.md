@@ -19,6 +19,8 @@ accepted by the publish workflow.
   branch it has just created, so the gate failed every new branch while its pull request passed. It now compares such
   a branch with the commit where it left `main`. A force-push that orphaned the old head, a re-created `main`, a shallow
   checkout and a branch with no shared history still fail.
+- The README's install command without a checkout names the release tag `v1.12.0` instead of the default branch, which
+  changes with every merge.
 
 ## 1.12.0 (2026-12-28)
 
