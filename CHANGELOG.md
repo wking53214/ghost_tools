@@ -11,6 +11,10 @@ accepted by the publish workflow.
   ghost_tools does not import.
   The same pin text is also committed on `2a550dd` (1.11.0), as `f2ec2f1`, and merged here: Warden pins that commit, so it
   can move to CNS `v5.0.0` without taking the detectors 1.12.0 changed. The merge adds nothing to the files here.
+- **CI: the first push of a new branch no longer fails the `swizzle-gate`.** GitHub reports no previous head for a
+  branch it has just created, so the gate failed every new branch while its pull request passed. It now compares such
+  a branch with the commit where it left `main`. A force-push that orphaned the old head, a re-created `main`, a shallow
+  checkout and a branch with no shared history still fail.
 
 ## 1.12.0 (2026-12-28)
 
