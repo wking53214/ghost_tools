@@ -84,8 +84,10 @@ jobs:
         # PR checkout has no base to compare; --no-ledger: nothing is
         # committed back from CI, so a ledger here would only ever be one
         # run long. Each is a declined check and says so in the output.
+        # --orphan-files is the one opt-in turned on: a Python file nothing
+        # refers to is a MAJOR finding here.
         run: |
-          python -m ghost_buster.cli . --no-tests --no-branches --single-repo --no-ledger \
+          python -m ghost_buster.cli . --no-tests --no-branches --single-repo --no-ledger --orphan-files \
             --casefile .ghost_casefile.json --baseline .ghost_baseline.json
 
   swizzle-gate:
