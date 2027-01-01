@@ -19,6 +19,11 @@ accepted by the publish workflow.
   branch it has just created, so the gate failed every new branch while its pull request passed. It now compares such
   a branch with the commit where it left `main`. A force-push that orphaned the old head, a re-created `main`, a shallow
   checkout and a branch with no shared history still fail.
+- **CI: the gate's one skip is now only the repository's first commit.** Any push whose commit had no parent was read as
+  that first commit and skipped, so a one-commit branch with no shared history, or a `main` overwritten by a single
+  commit, passed unmeasured. Both now fail.
+- **CI pins.** `actions/checkout` moves from `v4.2.2` to `v7.0.1` and `actions/setup-python` from `v5.6.0` to `v7.1.0`,
+  in both workflows. The old releases were built for Node.js 20, which GitHub's runners no longer have.
 
 ## 1.12.0 (2026-12-28)
 
