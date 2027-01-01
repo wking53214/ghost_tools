@@ -34,10 +34,10 @@ That last command is what the `self-scan` CI job runs on this repository. It tak
 
 To scan another repository run `ghost-buster /path/to/repo --no-tests`. Without `--no-tests` the tool runs the target's own test suite once you have said it may (`--trust`); read "What a scan reads, runs and writes" in section 6 first.
 
-From the git URL, without a checkout (this installs the repository's default branch):
+From the git URL, without a checkout (this installs the release tagged `v1.12.0`, not the default branch):
 
 ```
-pip install "ghost-tools @ git+https://github.com/wking53214/ghost_tools.git"
+pip install "ghost-tools @ git+https://github.com/wking53214/ghost_tools.git@v1.12.0"
 ```
 
 To run the tests, the linter and the type checker from a checkout (the optional CNS connection is described in section 2b):
